@@ -1282,3 +1282,46 @@ html:not(.dark) .auth-divider::before, html:not(.dark) .auth-divider::after { ba
 html:not(.dark) .sidebar-logo-ring { background: radial-gradient(circle at 40% 30%, rgba(212,175,55,0.22) 0%, #FFFFFF 100%); }
 html:not(.dark) .staff-avatar { color: #8A6D14; }
 html:not(.dark) .logout-btn:hover { color: #B91C1C; background: rgba(185,28,28,0.08); border-color: rgba(185,28,28,0.25); }
+
+.hk-action-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 10.5px; font-weight: 800; font-family: var(--font-ui);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-normal) var(--ease);
+}
+.hk-action-btn:active { transform: scale(0.96); }
+.hk-action-start {
+    background: rgba(96,165,250,0.12); border-color: rgba(96,165,250,0.35); color: var(--blue);
+}
+.hk-action-start:hover { background: rgba(96,165,250,0.22); box-shadow: 0 4px 14px rgba(96,165,250,0.22); }
+.hk-action-complete {
+    background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: var(--emerald);
+}
+.hk-action-complete:hover { background: rgba(52,211,153,0.22); box-shadow: 0 4px 14px rgba(52,211,153,0.22); }
+.hk-action-dirty {
+    background: rgba(248,113,113,0.1); border-color: rgba(248,113,113,0.3); color: #FCA5A5;
+}
+.hk-action-dirty:hover { background: rgba(248,113,113,0.2); }
+.hk-occupant {
+    font-size: 11px; font-weight: 600; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 6px;
+}
+.tape-needs-cleaning {
+    background: rgba(248,113,113,0.08) !important;
+    border: 1px dashed rgba(248,113,113,0.35) !important;
+    color: #FCA5A5 !important;
+}
+.tape-cleaning {
+    background: rgba(96,165,250,0.1) !important;
+    border: 1px dashed rgba(96,165,250,0.35) !important;
+    color: var(--blue) !important;
+}
+html:not(.dark) .tape-needs-cleaning { background: rgba(185,28,28,0.06) !important; border-color: rgba(185,28,28,0.3) !important; color: #B91C1C !important; }
+html:not(.dark) .tape-cleaning { background: rgba(29,78,216,0.06) !important; border-color: rgba(29,78,216,0.3) !important; color: #1D4ED8 !important; }
+html:not(.dark) .hk-action-start { background: rgba(29,78,216,0.1); border-color: rgba(29,78,216,0.35); color: #1D4ED8; }
+html:not(.dark) .hk-action-complete { background: rgba(5,150,105,0.1); border-color: rgba(5,150,105,0.35); color: #047857; }
+html:not(.dark) .hk-action-dirty { background: rgba(185,28,28,0.08); border-color: rgba(185,28,28,0.3); color: #B91C1C; }

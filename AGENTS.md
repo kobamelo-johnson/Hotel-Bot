@@ -46,6 +46,14 @@ Two Firestore collections, joined in memory in `app.js`:
   early_checkout_reason, source ("walk-in" / "whatsapp-bot" / "legacy").
 - `users` = staff accounts. Fields: email, name, photo, role
   (admin / manager / frontdesk / housekeeping / pending), createdAt, lastLoginAt.
+- `room_status` = one doc per physical room (doc id = room number, e.g. `"101"`).
+  Fields: `occupied` (bool, synced automatically from Checked-In stays),
+  `hk_status` (`unattended` | `in_progress` | `complete`; owned by housekeeping),
+  `updated_at`. Lifecycle: checkout (normal or early) auto-sets
+  `hk_status: "unattended"`; housekeeping taps Start cleaning → `in_progress`;
+  Mark complete → `complete` (room becomes sellable again). A room is only
+  bookable when it has no overlapping reservation AND `hk_status` is
+  `complete` — walk-in and the WhatsApp-bot simulator both enforce this.
 
 Invariants:
 - Walk-ins and the bot ALWAYS write a profile doc + a reservation doc
@@ -115,6 +123,11 @@ Invariants:
 
 ## Changelog
 
+- v1.3 (02 Dec 2026): live room status (`room_status` collection) synced with
+  reservations — checkout auto-marks a room unattended, cleaning workflow
+  unattended → in_progress → complete, walk-in/bot booking blocked on
+  date-overlap or unclean rooms; folio "View in Finance" shortcut; tape chart
+  and calendar show room-level occupancy and cleaning state.
 - v1.2 (22 Nov 2026): guest ↔ reservation split; CRM stay history +
   lifetime value; Settings migration card; rules for both collections.
 - v1.1 (22 Nov 2026): real Firebase Auth (Gmail/Outlook/PIN), role gate,

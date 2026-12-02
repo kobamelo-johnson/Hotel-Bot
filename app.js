@@ -25,6 +25,7 @@ let selectedDayForRoster = "30-08-2026";
 let dailyRevChartInstance = null;
 let paymentDonutChartInstance = null;
 let lastHardPaidBookings = [];
+let roomStatusMap = {};
 
 const hotelRooms = [
     { number: "101", type: "Classic Room", category: "Classic", floor: "1st Floor", status: "Clean", rate: 1200 },
@@ -208,6 +209,16 @@ onSnapshot(collection(db, "reservations"), (snapshot) => {
     rebuildJoinedStays(latestNewStay);
 });
 
+onSnapshot(collection(db, "room_status"), (snapshot) => {
+    roomStatusMap = {};
+    snapshot.forEach((docSnap) => {
+        roomStatusMap[docSnap.id] = docSnap.data();
+    });
+    if (profilesLoaded && reservationsLoaded) syncRoomStatuses();
+    if (!viewPanels.housekeeping.classList.contains('hidden')) renderHousekeeping();
+    if (!viewPanels.tapechart.classList.contains('hidden')) renderTapeChart();
+}, () => {});
+
 function rebuildJoinedStays(latestNewStay) {
     allGuests = allReservations.map(res => {
         const profile = guestProfiles.find(p => p.id === res.guest_id);
@@ -227,6 +238,7 @@ function rebuildJoinedStays(latestNewStay) {
     updateMigrationStatus();
 
     evaluateCollisions();
+    syncRoomStatuses();
 
     if (latestNewStay) {
         const latest = allGuests.find(g => g.id === latestNewStay.id);
@@ -243,7 +255,8 @@ function rebuildJoinedStays(latestNewStay) {
     if (notificationBadge) {
         const pendingCount = allGuests.filter(guest => guest.payment_status !== 'Complete').length;
         const earlyCheckoutCount = allGuests.filter(guest => guest.early_checkout_reason).length;
-        notificationBadge.innerText = pendingCount + earlyCheckoutCount;
+        const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied).length;
+        notificationBadge.innerText = pendingCount + earlyCheckoutCount + needsCleaning;
     }
 
     applyFiltersAndRender();
@@ -275,6 +288,93 @@ function evaluateCollisions() {
             guest.isDisplaced = false;
         }
     });
+}
+
+function datesOverlap(aIn, aOut, bIn, bOut) {
+    if (!aIn || !aOut || !bIn || !bOut) return false;
+    return aIn <= bOut && aOut >= bIn;
+}
+
+function roomStaysInWindow(roomNumber, inStr, outStr) {
+    const inD = parseCustomDate(inStr);
+    const outD = parseCustomDate(outStr);
+    if (!inD || !outD) return [];
+    return allGuests.filter(g => g.room_number === roomNumber && !g.isDisplaced && g.booking_status !== 'Checked-Out'
+        && datesOverlap(inD, outD, parseCustomDate(g.check_in_date), parseCustomDate(g.check_out_date)));
+}
+
+function roomHK(roomNumber) {
+    return roomStatusMap[roomNumber] || { occupied: false, hk_status: 'complete' };
+}
+
+function hkLabel(status) {
+    return { unattended: 'Needs cleaning', in_progress: 'Cleaning in progress', complete: 'Ready (complete)' }[status] || 'Needs cleaning';
+}
+
+function isRoomSellable(roomNumber, inStr, outStr) {
+    const conflicts = roomStaysInWindow(roomNumber, inStr, outStr);
+    if (conflicts.length > 0) {
+        const c = conflicts[0];
+        return { ok: false, reason: `Room ${roomNumber} is already booked ${c.check_in_date} → ${c.check_out_date} by ${c.full_name}. Pick another room or dates.` };
+    }
+    const hk = roomHK(roomNumber);
+    if (hk.occupied) return { ok: false, reason: `Room ${roomNumber} is currently occupied.` };
+    if (hk.hk_status !== 'complete') return { ok: false, reason: `Room ${roomNumber} is not ready — housekeeping: ${hkLabel(hk.hk_status)}. It must be marked complete before it can be booked.` };
+    return { ok: true };
+}
+
+function findAvailableRoom(inStr, outStr) {
+    const room = hotelRooms.find(r => isRoomSellable(r.number, inStr, outStr).ok);
+    return room ? room.number : null;
+}
+
+async function syncRoomStatuses() {
+    for (const room of hotelRooms) {
+        const occupied = allGuests.some(g => g.room_number === room.number && !g.isDisplaced && g.booking_status === 'Checked-In');
+        const cur = roomStatusMap[room.number];
+        if (!cur || !!cur.occupied !== occupied) {
+            try {
+                await setDoc(doc(db, "room_status", room.number), { occupied, updated_at: new Date().toISOString() }, { merge: true });
+            } catch (e) { /* room_status rules not deployed yet */ }
+        }
+    }
+}
+
+async function setRoomOccupied(roomNumber, occupied) {
+    try {
+        await setDoc(doc(db, "room_status", roomNumber), { occupied, updated_at: new Date().toISOString() }, { merge: true });
+    } catch (e) { /* room_status rules not deployed yet */ }
+}
+
+async function markRoomNeedsCleaning(roomNumber) {
+    try {
+        await setDoc(doc(db, "room_status", roomNumber), {
+            occupied: false,
+            hk_status: 'unattended',
+            updated_at: new Date().toISOString()
+        }, { merge: true });
+    } catch (e) { /* room_status rules not deployed yet */ }
+    showToastNotification(`Room ${roomNumber} checked out — marked as needing cleaning (unattended).`, 'info');
+}
+
+window.setRoomHK = async function(roomNumber, status) {
+    try {
+        await setDoc(doc(db, "room_status", roomNumber), { hk_status: status, updated_at: new Date().toISOString() }, { merge: true });
+    } catch (e) {
+        showToastNotification('Could not update room status — deploy the room_status rules first.', 'error');
+        return;
+    }
+    if (status === 'in_progress') showToastNotification(`Room ${roomNumber}: cleaning started (in progress).`);
+    if (status === 'complete') showToastNotification(`Room ${roomNumber} is clean and complete — now available for booking.`, 'success');
+    if (status === 'unattended') showToastNotification(`Room ${roomNumber} marked as needing cleaning.`);
+};
+
+function roomDisplayState(roomNumber) {
+    const hk = roomHK(roomNumber);
+    if (hk.occupied) return { key: 'occupied', label: 'Occupied', chip: 'chip-amber' };
+    if (hk.hk_status === 'in_progress') return { key: 'in_progress', label: 'Cleaning in progress', chip: 'chip-blue' };
+    if (hk.hk_status === 'unattended') return { key: 'unattended', label: 'Needs cleaning', chip: 'chip-red' };
+    return { key: 'complete', label: 'Ready (complete)', chip: 'chip-emerald' };
 }
 
 window.filterTableBy = function(statusType) {
@@ -452,12 +552,13 @@ window.downloadPaymentProof = function(guestId) {
 };
 
 window.toggleCheckIn = async function(guestDocId, currentStatus) {
+    const guest = allGuests.find(item => item.id === guestDocId);
     if (currentStatus === "Confirmed") {
         await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-In" });
+        if (guest && guest.room_number) await setRoomOccupied(guest.room_number, true);
         return;
     }
     if (currentStatus !== "Checked-In") return;
-    const guest = allGuests.find(item => item.id === guestDocId);
     const expectedCheckout = guest ? parseCustomDate(guest.check_out_date) : null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -468,6 +569,7 @@ window.toggleCheckIn = async function(guestDocId, currentStatus) {
         return;
     }
     await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-Out" });
+    if (guest && guest.room_number) await markRoomNeedsCleaning(guest.room_number);
 };
 
 function renderFinances() {
@@ -717,7 +819,7 @@ function renderCalendar() {
             if (lane !== -1) lanes[lane] = startColumn + span;
             const status = guest.booking_status || 'Confirmed';
             const statusClass = status === 'Checked-In' ? 'calendar-bar-checked-in' : status === 'Checked-Out' ? 'calendar-bar-checked-out' : 'calendar-bar-confirmed';
-            return `<button type="button" style="--bar-start: ${startColumn + 1}; --bar-span: ${span}; --bar-lane: ${laneIndex}" class="calendar-booking-bar ${statusClass}" onclick="window.openFolio('${guest.id}')" title="${guest.full_name}: ${guest.check_in_date} to ${guest.check_out_date}" aria-label="${guest.full_name}, room ${guest.room_number}, ${guest.check_in_date} to ${guest.check_out_date}, status ${status}"><i class="ph ph-user" aria-hidden="true"></i><span>${guest.full_name.split(' ')[0]}</span><b>${status}</b></button>`;
+            return `<button type="button" style="--bar-start: ${startColumn + 1}; --bar-span: ${span}; --bar-lane: ${laneIndex}" class="calendar-booking-bar ${statusClass}" onclick="window.openFolio('${guest.id}')" title="Room ${guest.room_number} — ${guest.full_name}: ${guest.check_in_date} to ${guest.check_out_date} (${status})" aria-label="Room ${guest.room_number}, ${guest.full_name}, ${guest.check_in_date} to ${guest.check_out_date}, status ${status}. Opens folio with stay and payment details."><i class="ph ph-bed" aria-hidden="true"></i><span>${guest.full_name.split(' ')[0]} · Rm ${guest.room_number}</span><b>${status}</b></button>`;
         }).join('');
         let daysHTML = '';
         for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
@@ -776,7 +878,17 @@ function renderTapeChart() {
         const chartStart = new Date(2026, 7, 28);
         const chartEnd = new Date(2026, 8, 6);
         const booking = bookings.find(g => parseCustomDate(g.check_in_date) <= chartEnd && parseCustomDate(g.check_out_date) >= chartStart);
-        let bookingBlock = `<div class="tape-available col-span-10 rounded-xl flex items-center justify-center text-[10px] h-9">Available for walk-in / booking</div>`;
+        const hkState = roomHK(room.number);
+        let bookingBlock;
+        if (hkState.occupied && !booking) {
+            bookingBlock = `<div class="tape-checked-in col-span-10 rounded-xl flex items-center justify-center text-[10px] h-9">Occupied</div>`;
+        } else if (hkState.hk_status === 'unattended') {
+            bookingBlock = `<div class="tape-needs-cleaning col-span-10 rounded-xl flex items-center justify-center text-[10px] h-9">Needs cleaning</div>`;
+        } else if (hkState.hk_status === 'in_progress') {
+            bookingBlock = `<div class="tape-cleaning col-span-10 rounded-xl flex items-center justify-center text-[10px] h-9">Cleaning in progress</div>`;
+        } else {
+            bookingBlock = `<div class="tape-available col-span-10 rounded-xl flex items-center justify-center text-[10px] h-9">Available for walk-in / booking</div>`;
+        }
 
         if (booking) {
             const checkIn = parseCustomDate(booking.check_in_date);
@@ -809,36 +921,49 @@ function renderTapeChart() {
 }
 
 function renderHousekeeping() {
-    const cleanCount = hotelRooms.filter(r => r.status === 'Clean' || r.status === 'Inspected').length;
-    const dirtyCount = hotelRooms.filter(r => r.status === 'Dirty').length;
-    const occupiedCount = hotelRooms.filter(r => r.status === 'Occupied').length;
-    const ticketEl = document.getElementById('hk-ticket-count');
+    const states = hotelRooms.map(r => roomDisplayState(r.number));
+    const cleanCount = states.filter(s => s.key === 'complete').length;
+    const dirtyCount = states.filter(s => s.key === 'unattended').length;
+    const occupiedCount = states.filter(s => s.key === 'occupied').length;
+    const progressCount = states.filter(s => s.key === 'in_progress').length;
     if (document.getElementById('hk-clean-count')) document.getElementById('hk-clean-count').innerText = cleanCount;
     if (document.getElementById('hk-dirty-count')) document.getElementById('hk-dirty-count').innerText = dirtyCount;
     if (document.getElementById('hk-occupied-count')) document.getElementById('hk-occupied-count').innerText = occupiedCount;
-    if (ticketEl) ticketEl.innerText = '1';
+    if (document.getElementById('hk-progress-count')) document.getElementById('hk-progress-count').innerText = progressCount;
 
-    document.getElementById('housekeeping-grid').innerHTML = hotelRooms.map(room => `
+    document.getElementById('housekeeping-grid').innerHTML = hotelRooms.map(room => {
+        const state = roomDisplayState(room.number);
+        const occupant = allGuests.find(g => g.room_number === room.number && !g.isDisplaced && g.booking_status === 'Checked-In');
+        let action = '';
+        if (state.key === 'unattended') {
+            action = `<button type="button" class="hk-action-btn hk-action-start" onclick="window.setRoomHK('${room.number}', 'in_progress')" aria-label="Start cleaning room ${room.number}"><i class="ph ph-broom" aria-hidden="true"></i> Start cleaning</button>`;
+        } else if (state.key === 'in_progress') {
+            action = `<button type="button" class="hk-action-btn hk-action-complete" onclick="window.setRoomHK('${room.number}', 'complete')" aria-label="Mark room ${room.number} complete"><i class="ph ph-check-fat" aria-hidden="true"></i> Mark complete</button>`;
+        } else if (state.key === 'complete') {
+            action = `<button type="button" class="hk-action-btn hk-action-dirty" onclick="window.setRoomHK('${room.number}', 'unattended')" aria-label="Report room ${room.number} as needing cleaning"><i class="ph ph-warning" aria-hidden="true"></i> Report dirty</button>`;
+        } else {
+            action = `<span class="cell-muted text-[10.5px]">Front desk event</span>`;
+        }
+        const occupantHTML = occupant
+            ? `<div class="hk-occupant mt-1"><i class="ph ph-user" style="color: var(--gold-400);" aria-hidden="true"></i> ${occupant.full_name} · until ${occupant.check_out_date}</div>`
+            : '';
+        return `
         <div class="hk-room-card">
-            <div class="flex items-center justify-between mb-4 gap-2">
+            <div class="flex items-center justify-between mb-3 gap-2">
                 <div>
                     <h4 class="font-bold text-[14px]" style="color: var(--text-primary);">Room ${room.number}</h4>
                     <p class="text-[11px] mt-0.5" style="color: var(--text-secondary);">${room.type} • ${room.floor}</p>
                 </div>
-                <span class="chip ${
-                    room.status === 'Clean' || room.status === 'Inspected' ? 'chip-emerald' :
-                    room.status === 'Dirty' ? 'chip-red' : 'chip-amber'
-                }">${room.status}</span>
+                <span class="chip ${state.chip}">${state.label}</span>
             </div>
-            <div class="flex items-center justify-between text-xs pt-3" style="border-top: 1px solid var(--border-card);">
-                <span class="text-[11px]" style="color: var(--text-muted);">Housekeeper: Assigned</span>
-                <button type="button" onclick="showToastNotification('Room ${room.number} status updated!', 'success')"
-                    class="text-[11px] font-bold" style="color: var(--gold-400); background: none; border: none; cursor: pointer;" aria-label="Mark room ${room.number} clean">
-                    Mark Clean
-                </button>
+            ${occupantHTML}
+            <div class="flex items-center justify-between text-xs pt-3 mt-3" style="border-top: 1px solid var(--border-card);">
+                <span class="text-[11px]" style="color: var(--text-muted);">${state.key === 'complete' ? 'Sellable now' : state.key === 'occupied' ? 'In-house guest' : 'Not sellable'}</span>
+                ${action}
             </div>
         </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
 function renderGuestCRM() {
@@ -932,6 +1057,11 @@ window.openFolio = function(guestId) {
 
 closeModalBtn.addEventListener('click', () => hideModal(folioModal));
 closeModalFooterBtn.addEventListener('click', () => hideModal(folioModal));
+document.getElementById('folio-finance-btn').addEventListener('click', () => {
+    hideModal(folioModal);
+    switchTab('finance');
+    showToastNotification('Showing the finance ledger — paid stays are itemized there.');
+});
 
 window.openReassignModal = function(guestId) {
     currentReassignGuestId = guestId;
@@ -945,7 +1075,7 @@ confirmReassignBtn.addEventListener('click', async () => {
     showToastNotification(`Room reassigned to ${newRoom}. Conflict resolved.`);
 });
 
-quickCreateBtn.addEventListener('click', () => showModal(walkinModal));
+quickCreateBtn.addEventListener('click', () => { refreshWalkInRoomOptions(); showModal(walkinModal); });
 closeWalkinBtn.addEventListener('click', () => hideModal(walkinModal));
 
 document.getElementById('walkin-existing').addEventListener('change', (event) => {
@@ -967,6 +1097,35 @@ document.getElementById('walkin-payment-method').addEventListener('change', (eve
         : 'Bot payments should include the proof file or URL received from the payment flow.';
 });
 
+function refreshWalkInRoomOptions() {
+    const roomSelect = document.getElementById('walkin-room');
+    if (!roomSelect) return;
+    const inStr = (document.getElementById('walkin-checkin').value || '').split('-').reverse().join('-');
+    const outStr = (document.getElementById('walkin-checkout').value || '').split('-').reverse().join('-');
+    const current = roomSelect.value;
+    roomSelect.innerHTML = hotelRooms.map(r => {
+        const avail = isRoomSellable(r.number, inStr, outStr);
+        const label = avail.ok
+            ? `Room ${r.number} — ${r.type} · BWP ${r.rate}`
+            : `Room ${r.number} — ${r.type} · unavailable (${avail.reason.replace(`Room ${r.number} is `, '').replace(/^already booked.*/, 'booked for those dates')})`;
+        const selected = r.number === current && avail.ok ? ' selected' : '';
+        return `<option value="${r.number}" data-type="${r.type}" data-rate="${r.rate}" ${avail.ok ? '' : 'disabled'}${selected}>${label}</option>`;
+    }).join('');
+    const currentOpt = roomSelect.options[roomSelect.selectedIndex];
+    if (!currentOpt || currentOpt.disabled) {
+        let firstEnabled = 0;
+        for (let i = 0; i < roomSelect.options.length; i++) {
+            if (!roomSelect.options[i].disabled) { firstEnabled = i; break; }
+        }
+        roomSelect.selectedIndex = firstEnabled;
+    }
+}
+
+['walkin-checkin', 'walkin-checkout'].forEach(id => {
+    document.getElementById(id).addEventListener('change', refreshWalkInRoomOptions);
+});
+refreshWalkInRoomOptions();
+
 walkinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const idNum = document.getElementById('walkin-idnum').value;
@@ -976,6 +1135,14 @@ walkinForm.addEventListener('submit', async (e) => {
     const checkOut = document.getElementById('walkin-checkout').value;
     const guestName = document.getElementById('walkin-name').value;
     const guestPhone = document.getElementById('walkin-phone').value;
+
+    const inStr = checkIn.split('-').reverse().join('-');
+    const outStr = checkOut.split('-').reverse().join('-');
+    const availability = isRoomSellable(roomSelect.value, inStr, outStr);
+    if (!availability.ok) {
+        showToastNotification(availability.reason, 'error');
+        return;
+    }
 
     await setDoc(doc(db, "guests", `ID${idNum}`), {
         full_name: guestName,
@@ -991,8 +1158,8 @@ walkinForm.addEventListener('submit', async (e) => {
         guest_name: guestName,
         room_number: roomSelect.value,
         room_type: roomSelect.options[roomSelect.selectedIndex].getAttribute('data-type'),
-        check_in_date: checkIn.split('-').reverse().join('-'),
-        check_out_date: checkOut.split('-').reverse().join('-'),
+        check_in_date: inStr,
+        check_out_date: outStr,
         addons: [],
         total_price_bwp: Number(roomSelect.options[roomSelect.selectedIndex].getAttribute('data-rate')) * calculateNights(checkIn, checkOut),
         payment_status: paymentMethod === 'Pay at Property' ? 'Pending' : 'Complete',
@@ -1007,6 +1174,12 @@ walkinForm.addEventListener('submit', async (e) => {
 
 simulateBotBtn.addEventListener('click', async () => {
     const rId = Math.floor(100000 + Math.random() * 900000).toString();
+    const roomNumber = findAvailableRoom("30-08-2026", "02-09-2026");
+    if (!roomNumber) {
+        showToastNotification("No room available for 30-08-2026 → 02-09-2026: every room is either booked for those dates or awaiting cleaning.", 'error');
+        return;
+    }
+    const room = hotelRooms.find(r => r.number === roomNumber);
     await setDoc(doc(db, "guests", `ID${rId}`), {
         full_name: "Kabo Molosiwa", id_type: "Omang", id_number: rId,
         whatsapp_number: "+26772000000", is_profile: true
@@ -1014,11 +1187,11 @@ simulateBotBtn.addEventListener('click', async () => {
     await setDoc(doc(db, "reservations", `OCR-${rId}`), {
         guest_id: `ID${rId}`, guest_name: "Kabo Molosiwa",
         check_in_date: "30-08-2026", check_out_date: "02-09-2026",
-        room_type: "Classic Room", room_number: "101", addons: ["Dinner Package"], total_price_bwp: 2795,
+        room_type: room.type, room_number: roomNumber, addons: ["Dinner Package"], total_price_bwp: 2795,
         payment_method: "Orange Money", payment_status: "Complete", booking_status: "Confirmed",
         booking_reference: `OCR-${rId}`, source: "whatsapp-bot"
     });
-    showToastNotification("WhatsApp payment receipt simulated and verified.");
+    showToastNotification(`WhatsApp payment receipt simulated and verified — auto-assigned clean room ${roomNumber}.`);
 });
 
 function legacyGuestDocs() {
@@ -1129,6 +1302,8 @@ document.getElementById('early-checkout-form').addEventListener('submit', async 
         early_checkout_at: new Date().toISOString()
     });
     hideModal(document.getElementById('early-checkout-modal'));
+    const checkedOutGuest = allGuests.find(item => item.id === earlyCheckoutGuestId);
+    if (checkedOutGuest && checkedOutGuest.room_number) await markRoomNeedsCleaning(checkedOutGuest.room_number);
     earlyCheckoutGuestId = null;
     showToastNotification('Early checkout reason recorded.');
 });
@@ -1136,7 +1311,9 @@ document.getElementById('early-checkout-form').addEventListener('submit', async 
 notificationBellBtn.addEventListener('click', () => {
     const pending = allGuests.filter(guest => guest.payment_status !== 'Complete').length;
     const earlyCheckouts = allGuests.filter(guest => guest.early_checkout_reason).length;
-    showToastNotification(`${pending} payment item${pending === 1 ? '' : 's'} pending; ${earlyCheckouts} early checkout${earlyCheckouts === 1 ? '' : 's'} recorded.`);
+    const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied)
+        .map(r => r.number).join(', ');
+    showToastNotification(`${pending} payment item${pending === 1 ? '' : 's'} pending; ${earlyCheckouts} early checkout${earlyCheckouts === 1 ? '' : 's'} recorded${needsCleaning ? `; rooms needing cleaning: ${needsCleaning}` : '; all rooms attended'}.`);
     notificationBadge.innerText = '0';
 });
 

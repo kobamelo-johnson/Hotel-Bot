@@ -611,14 +611,14 @@
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div class="card kpi-card kpi-emerald" style="animation-delay: 0ms; cursor: default;">
                         <div>
-                            <p class="kpi-label">Clean &amp; Inspected</p>
+                            <p class="kpi-label">Ready (Clean &amp; Complete)</p>
                             <h4 id="hk-clean-count" class="kpi-value text-2xl">4</h4>
                         </div>
                         <div class="kpi-icon-wrap"><i class="ph ph-check-fat" aria-hidden="true"></i></div>
                     </div>
                     <div class="card kpi-card kpi-red" style="animation-delay: 60ms; cursor: default;">
                         <div>
-                            <p class="kpi-label">Needs Cleaning (Dirty)</p>
+                            <p class="kpi-label">Needs Cleaning (Unattended)</p>
                             <h4 id="hk-dirty-count" class="kpi-value text-2xl">2</h4>
                         </div>
                         <div class="kpi-icon-wrap">
@@ -634,12 +634,12 @@
                             <i class="ph ph-door-open" aria-hidden="true"></i>
                         </div>
                     </div>
-                    <div class="card kpi-card kpi-purple" style="animation-delay: 180ms; cursor: default;">
+                    <div class="card kpi-card kpi-blue" style="animation-delay: 180ms; cursor: default;">
                         <div>
-                            <p class="kpi-label">Active Service Tickets</p>
-                            <h4 id="hk-ticket-count" class="kpi-value text-2xl">1</h4>
+                            <p class="kpi-label">Cleaning In Progress</p>
+                            <h4 id="hk-progress-count" class="kpi-value text-2xl">1</h4>
                         </div>
-                        <div class="kpi-icon-wrap"><i class="ph ph-ticket" aria-hidden="true"></i></div>
+                        <div class="kpi-icon-wrap"><i class="ph ph-broom" aria-hidden="true"></i></div>
                     </div>
                 </div>
 
@@ -810,6 +810,10 @@
                 <button onclick="window.print()" class="btn-secondary text-[12px]">
                     <i class="ph ph-printer" aria-hidden="true"></i>
                     Print Tax Invoice
+                </button>
+                <button id="folio-finance-btn" type="button" class="btn-secondary text-[12px]" title="Jump to the finance ledger for this stay">
+                    <i class="ph ph-chart-line-up" aria-hidden="true"></i>
+                    View in Finance
                 </button>
                 <button id="close-modal-footer-btn" class="btn-primary text-[12px]">
                     Close Folio

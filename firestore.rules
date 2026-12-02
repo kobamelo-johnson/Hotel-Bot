@@ -42,7 +42,18 @@ service cloud.firestore {
     // The legacy pre-split `guests` shape is migrated from Settings →
     // "Data Model v2: Guests ↔ Reservations" (profile + reservation writes).
 
-    // Future collections (rooms, rates, folios) — wire them here as you add them.
+    // ROOM STATUS: one doc per physical room (doc id = room number, e.g. "101").
+    // Occupancy is synced from reservations (check-in/out); cleanliness
+    // (hk_status: unattended | in_progress | complete) is owned by housekeeping.
+    // All staff read; ops + housekeeping roles write.
+    match /room_status/{roomId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role in ['admin', 'manager', 'frontdesk', 'housekeeping'];
+      allow delete: if isAdmin();
+    }
+
+    // Future collections (rates, folios) — wire them here as you add them.
 
     // Default deny everything else.
     // NOTE: this rule is a catch-all; put it LAST, after the matches above.
