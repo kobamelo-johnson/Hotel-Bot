@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kgosi Sands Hotel & Spa — Enterprise PMS & Financial Hub</title>
+    <meta name="description" content="Kgosi Sands Hotel & Spa — Enterprise Property Management System. Real-time reservations, revenue intelligence, and WhatsApp automation hub for Gaborone's finest 5-star experience.">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons (2026 UI Iconography) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Chart.js for High-Velocity Financial Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Google Fonts: Plus Jakarta Sans & Cinzel Luxury Heading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        serif: ['Cinzel', 'serif']
+                    },
+                    colors: {
+                        gold: {
+                            50: '#FDFAEE',
+                            100: '#F9F1CC',
+                            200: '#F2E29A',
+                            300: '#E8CC60',
+                            400: '#D4AF37',
+                            500: '#C9A227',
+                            600: '#A07D1A',
+                            700: '#7A5E14',
+                            800: '#553F10',
+                            900: '#362A0B'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body class="bg-[#060B14] text-[#EEF2F8] font-sans antialiased h-screen overflow-hidden">
+
+    <!-- ========================================================================= -->
+    <!-- ANIMATED BACKGROUND PARTICLES (decorative) -->
+    <!-- ========================================================================= -->
+    <canvas id="particles-canvas" class="fixed inset-0 pointer-events-none z-0" style="opacity:0.35;"></canvas>
+
+    <!-- ========================================================================= -->
+    <!-- 1. CINEMATIC LUXURY LOGIN SCREEN -->
+    <!-- ========================================================================= -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-500"
+         style="background: radial-gradient(ellipse at 50% 110%, rgba(180,130,20,0.12) 0%, #060B14 55%);">
+
+        <!-- Background Hotel Image -->
+        <div class="absolute inset-0 bg-cover bg-center"
+             style="background-image: url('https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?q=80&w=2070&auto=format&fit=crop'); opacity: 0.08; filter: blur(3px);"></div>
+        <div class="absolute inset-0" style="background: linear-gradient(to top, #060B14 0%, rgba(6,11,20,0.7) 50%, rgba(6,11,20,0.5) 100%);"></div>
+
+        <!-- Decorative rings -->
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-[600px] h-[600px] rounded-full border border-gold-400/5 animate-pulse"></div>
+        </div>
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-[400px] h-[400px] rounded-full border border-gold-400/8"></div>
+        </div>
+
+        <!-- Login Card -->
+        <div class="login-card relative w-full max-w-[400px] p-10 text-center">
+            <!-- Logo -->
+            <div class="flex flex-col items-center mb-8">
+                <div class="logo-ring w-[88px] h-[88px] flex items-center justify-center mb-5">
+                    <img src="./kgosi.png" alt="Kgosi Sands Logo" class="max-h-full max-w-full object-contain" style="filter: drop-shadow(0 0 8px rgba(212,175,55,0.5));">
+                </div>
+                <h2 class="font-serif text-2xl font-bold tracking-[0.18em] text-white uppercase leading-none mb-2">Kgosi Sands</h2>
+                <div class="flex items-center gap-2 text-[10px] font-semibold tracking-[0.18em] uppercase" style="color: #C9A227;">
+                    <span>Hotel</span>
+                    <span class="w-1 h-1 rounded-full bg-gold-500"></span>
+                    <span>Spa</span>
+                    <span class="w-1 h-1 rounded-full bg-gold-500"></span>
+                    <span>Gaborone</span>
+                </div>
+                <div class="mt-4 h-px w-20" style="background: linear-gradient(90deg, transparent, rgba(212,175,55,0.6), transparent);"></div>
+                <p class="mt-3 text-[11px] font-medium" style="color: rgba(139,152,176,0.9);">Operations & Management Hub</p>
+            </div>
+
+            <!-- Login Form -->
+            <form id="login-form" class="space-y-4 text-left">
+                <div>
+                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Staff Terminal ID / Email</label>
+                    <div class="relative">
+                        <i class="ph ph-user absolute left-3.5 top-1/2 -translate-y-1/2 text-base" style="color: rgba(100,116,139,0.7); pointer-events: none;"></i>
+                        <input type="text" id="login-username" value="frontdesk@kgosisands.co.bw" required
+                               class="form-input pl-10"
+                               style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Access PIN / Password</label>
+                    <div class="relative">
+                        <i class="ph ph-lock-key absolute left-3.5 top-1/2 -translate-y-1/2 text-base" style="color: rgba(100,116,139,0.7); pointer-events: none;"></i>
+                        <input type="password" id="login-password" value="••••••••" required
+                               class="form-input pl-10"
+                               style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" checked class="rounded accent-yellow-500 w-3.5 h-3.5">
+                        <span class="text-[11px] font-medium" style="color: rgba(100,116,139,0.9);">Remember Terminal</span>
+                    </label>
+                    <div class="flex items-center gap-1.5 text-[10px] font-bold" style="color: #C9A227;">
+                        <i class="ph ph-monitor text-xs"></i>
+                        <span>Terminal 01 — Lobby</span>
+                    </div>
+                </div>
+
+                <button type="submit" id="login-submit-btn" class="login-submit-btn mt-2 flex items-center justify-center gap-2">
+                    <i class="ph ph-sign-in text-base font-bold"></i>
+                    <span>Access Operational Hub</span>
+                </button>
+            </form>
+
+            <!-- Footer note -->
+            <p class="mt-7 text-[10px]" style="color: rgba(74,85,104,0.9);">
+                Authorized Personnel Only &nbsp;•&nbsp; Powered by Kgosi NextGen Engine
+            </p>
+        </div>
+    </div>
+
+
+    <!-- ========================================================================= -->
+    <!-- 2. MAIN APPLICATION SHELL -->
+    <!-- ========================================================================= -->
+    <div id="app-shell" class="flex h-screen w-screen overflow-hidden" style="display: none;">
+
+        <!-- ===================================================================== -->
+        <!-- 2.1 PREMIUM SIDEBAR -->
+        <!-- ===================================================================== -->
+        <aside>
+            <div class="sidebar-inner">
+                <!-- Brand Header -->
+                <div class="sidebar-brand">
+                    <div class="sidebar-logo-ring">
+                        <img src="./kgosi.png" alt="Kgosi Sands Logo">
+                    </div>
+                    <div class="sidebar-brand-text">
+                        <h1>Kgosi Sands</h1>
+                        <p>Hotel &amp; Spa &nbsp;•&nbsp; 5★</p>
+                    </div>
+                </div>
+
+                <!-- Navigation -->
+                <nav class="sidebar-nav">
+                    <div class="nav-section-label">Operations</div>
+
+                    <button id="nav-dashboard" class="nav-btn active" data-view="dashboard">
+                        <i class="ph ph-squares-four nav-icon"></i>
+                        <span>Executive Dashboard</span>
+                    </button>
+                    <button id="nav-calendar" class="nav-btn" data-view="calendar">
+                        <i class="ph ph-calendar nav-icon"></i>
+                        <span>Interactive Calendar</span>
+                    </button>
+                    <button id="nav-tapechart" class="nav-btn" data-view="tapechart">
+                        <i class="ph ph-table nav-icon"></i>
+                        <span>Tape Chart (Rooms)</span>
+                    </button>
+
+                    <div class="nav-section-label">Revenue</div>
+
+                    <button id="nav-finance" class="nav-btn" data-view="finance">
+                        <i class="ph ph-chart-line-up nav-icon"></i>
+                        <span>Revenue &amp; Finances</span>
+                    </button>
+                    <button id="nav-housekeeping" class="nav-btn" data-view="housekeeping">
+                        <i class="ph ph-broom nav-icon"></i>
+                        <span>Housekeeping Matrix</span>
+                    </button>
+                    <button id="nav-guests" class="nav-btn" data-view="guests">
+                        <i class="ph ph-users-three nav-icon"></i>
+                        <span>Guest CRM Directory</span>
+                    </button>
+
+                    <div class="nav-section-label">System</div>
+
+                    <button id="nav-settings" class="nav-btn" data-view="settings">
+                        <i class="ph ph-sliders nav-icon"></i>
+                        <span>System Configurations</span>
+                    </button>
+                </nav>
+
+                <!-- Footer -->
+                <div class="sidebar-footer">
+                    <div class="bot-status-pill">
+                        <div class="status-dot-live"></div>
+                        <div class="bot-status-text">
+                            <p class="text-[11px] font-bold" style="color: #EEF2F8; margin:0;">WhatsApp Engine Online</p>
+                            <p class="text-[10px]" style="color: rgba(139,152,176,0.7); margin:2px 0 0;">Real-time Firestore Sync</p>
+                        </div>
+                    </div>
+                    <div class="staff-profile">
+                        <div class="flex items-center gap-2.5">
+                            <div class="staff-avatar">FD</div>
+                            <div class="staff-name text-left">
+                                <p class="text-[12px] font-semibold mb-0" id="current-user-display" style="color: #EEF2F8; margin:0;">Front Desk 01</p>
+                                <p class="text-[10px]" style="color: rgba(139,152,176,0.6); margin:2px 0 0;">Gaborone Station</p>
+                            </div>
+                        </div>
+                        <button id="logout-btn" title="Logout" class="logout-btn">
+                            <i class="ph ph-sign-out"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ===================================================================== -->
+        <!-- 2.2 MAIN CONTENT WORKSPACE -->
+        <!-- ===================================================================== -->
+        <div class="flex-1 flex flex-col overflow-hidden" style="background: var(--surface-0);">
+
+            <!-- TOP NAVIGATION BAR -->
+            <header>
+                <div class="search-wrapper">
+                    <i class="ph ph-magnifying-glass search-icon"></i>
+                    <input id="search-input" type="text"
+                           placeholder="Search name, Omang ID, phone, room, or booking ref..."
+                           class="search-input">
+                </div>
+
+                <div class="header-actions">
+                    <button id="quick-create-btn" class="btn-primary" title="Add Customer / Reservation">
+                        <i class="ph ph-plus-circle text-base"></i>
+                        <span>Add Reservation</span>
+                    </button>
+
+                    <button id="simulate-bot-btn" class="btn-secondary" title="Simulate WhatsApp">
+                        <i class="ph ph-whatsapp-logo text-base" style="color: #25D366;"></i>
+                        <span>Simulate WhatsApp</span>
+                    </button>
+
+                    <div class="header-divider"></div>
+
+                    <button id="notification-bell-btn" class="btn-icon" title="Notifications">
+                        <i class="ph ph-bell text-lg"></i>
+                        <span id="notif-badge" class="notif-badge">0</span>
+                    </button>
+
+                    <button id="theme-toggle-btn" class="btn-icon" title="Toggle Dark / Light Mode">
+                        <i id="theme-icon" class="ph ph-sun text-lg"></i>
+                    </button>
+
+                    <!-- Live Clock -->
+                    <div class="header-clock" id="live-clock">00:00</div>
+                </div>
+            </header>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 1: EXECUTIVE DASHBOARD -->
+            <!-- ================================================================= -->
+            <main id="view-dashboard" class="view-panel flex-1 space-y-6 custom-scroll">
+
+                <!-- KPI Stats Row -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+
+                    <div onclick="filterTableBy('all')" class="kpi-card kpi-blue">
+                        <div>
+                            <p class="kpi-label">Active Bookings</p>
+                            <h3 id="stat-total-bookings" class="kpi-value">0</h3>
+                            <p class="kpi-sub">
+                                <span>Click to view all</span>
+                                <i class="ph ph-arrow-right text-xs"></i>
+                            </p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-bed"></i>
+                        </div>
+                    </div>
+
+                    <div onclick="filterTableBy('Confirmed')" class="kpi-card kpi-emerald">
+                        <div>
+                            <p class="kpi-label">Confirmed Arrivals</p>
+                            <h3 id="stat-confirmed-count" class="kpi-value">0</h3>
+                            <p class="kpi-sub">
+                                <span>Filter confirmed</span>
+                                <i class="ph ph-arrow-right text-xs"></i>
+                            </p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-check-circle"></i>
+                        </div>
+                    </div>
+
+                    <div onclick="switchTab('finance')" class="kpi-card kpi-gold">
+                        <div>
+                            <p class="kpi-label">Live Revenue (BWP)</p>
+                            <h3 id="stat-revenue" class="kpi-value text-2xl">BWP 0</h3>
+                            <p class="kpi-sub">
+                                <span>View Financial Drill-Down</span>
+                                <i class="ph ph-arrow-right text-xs"></i>
+                            </p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-currency-circle-dollar"></i>
+                        </div>
+                    </div>
+
+                    <div onclick="filterTableBy('addons')" class="kpi-card kpi-purple">
+                        <div>
+                            <p class="kpi-label">Add-on Upgrades</p>
+                            <h3 id="stat-addons" class="kpi-value">0</h3>
+                            <p class="kpi-sub">
+                                <span>Filter add-on guests</span>
+                                <i class="ph ph-arrow-right text-xs"></i>
+                            </p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-sparkle"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Master Reservations Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-3 flex-wrap">
+                                <h2 class="card-title">Live Master Reservations Log</h2>
+                                <span id="active-filter-badge" class="hidden chip chip-gold">Filter: Confirmed</span>
+                            </div>
+                            <p class="card-subtitle">Real-time bi-directional sync with WhatsApp bot &amp; front desk terminals</p>
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                            <button onclick="resetDateAndStatusFilters()" class="btn-secondary text-[11px] px-3 py-1.5">
+                                <i class="ph ph-arrows-clockwise"></i>
+                                Reset View
+                            </button>
+                            <div class="live-badge">
+                                <span class="live-dot"></span>
+                                Firestore Connected
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Date Filter Bar -->
+                    <div class="filter-bar mx-5 mb-4 mt-1">
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <span class="text-[11px] font-semibold flex items-center gap-1.5" style="color: var(--text-secondary);">
+                                <i class="ph ph-funnel" style="color: var(--gold-400);"></i>
+                                Date Filter:
+                            </span>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <input type="date" id="filter-start-date" class="text-[11.5px]">
+                                <span class="text-xs" style="color: var(--text-muted);">to</span>
+                                <input type="date" id="filter-end-date" class="text-[11.5px]">
+                                <button id="apply-date-filter-btn" class="btn-primary text-[11px] px-3 py-1.5">Apply</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button onclick="applyQuickDatePreset('all')" class="preset-date-btn">All Dates</button>
+                            <button onclick="applyQuickDatePreset('aug2026')" class="preset-date-btn">August 2026</button>
+                            <button onclick="applyQuickDatePreset('sep2026')" class="preset-date-btn">September 2026</button>
+                        </div>
+                    </div>
+
+                    <!-- Table -->
+                    <div class="overflow-x-auto">
+                        <table class="data-table w-full">
+                            <thead>
+                                <tr>
+                                    <th class="text-left">Guest Profile</th>
+                                    <th class="text-left">Identification</th>
+                                    <th class="text-left">Room &amp; Addons</th>
+                                    <th class="text-left">Stay Dates</th>
+                                    <th class="text-left">Payment &amp; Status</th>
+                                    <th class="text-left">Total (BWP)</th>
+                                    <th class="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="guest-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 2: INTERACTIVE CALENDAR VIEW -->
+            <!-- ================================================================= -->
+            <main id="view-calendar" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Interactive Hotel Calendar</h2>
+                        <p>Comprehensive visual timeline with booking ranges and occupancy indicators</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                    <div class="flex items-center gap-2 p-1.5 rounded-xl" style="background: var(--surface-200); border: 1px solid var(--border-card);">
+                        <button id="cal-prev-month" class="px-2.5 py-1.5 rounded-lg text-[13px]" style="color: var(--text-secondary);" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
+                            <i class="ph ph-caret-left"></i>
+                        </button>
+                        <span id="cal-month-title" class="font-bold text-sm px-3" style="color: var(--gold-400);">August 2026</span>
+                        <button id="cal-next-month" class="px-2.5 py-1.5 rounded-lg text-[13px]" style="color: var(--text-secondary);" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
+                            <i class="ph ph-caret-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 card">
+                        <div class="card-body">
+                            <div class="grid grid-cols-7 text-center text-[10px] font-bold uppercase tracking-wider pb-3 border-b mb-3"
+                                 style="color: var(--text-muted); border-color: var(--border-card);">
+                                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+                            </div>
+                            <div id="calendar-days-grid"></div>
+                        </div>
+                    </div>
+
+                    <div class="card flex flex-col">
+                        <div class="card-header">
+                            <div>
+                                <p class="text-[9.5px] font-bold uppercase tracking-wider" style="color: var(--text-muted);">Selected Date Roster</p>
+                                <h3 id="selected-calendar-date-text" class="text-lg font-bold mt-1" style="color: var(--gold-400);">30 August 2026</h3>
+                            </div>
+                        </div>
+                        <div class="card-body flex-1">
+                            <div id="selected-date-guests-list" class="space-y-3 overflow-y-auto max-h-[350px] custom-scroll"></div>
+                        </div>
+                        <div class="mx-5 mb-5 p-3.5 rounded-xl text-[11px]"
+                             style="background: rgba(212,175,55,0.05); border: 1px solid rgba(212,175,55,0.1); color: var(--text-muted);">
+                            <i class="ph ph-info mr-1" style="color: var(--gold-400);"></i>
+                            Click on any calendar date to inspect the active guest roster.
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 3: REVENUE & FINANCIAL INTELLIGENCE -->
+            <!-- ================================================================= -->
+            <main id="view-finance" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Financial Intelligence &amp; Revenue Audit</h2>
+                        <p>Comprehensive drill-down: See exactly who paid, which room they stayed in, and for how long.</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="export-finance-btn" class="btn-secondary text-[11.5px]">
+                            <i class="ph ph-download-simple"></i>
+                            Export CSV
+                        </button>
+                        <span class="chip chip-gold text-[11px] px-3 py-2">
+                            <i class="ph ph-calendar"></i>
+                            Fiscal Period: Aug – Sep 2026
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Financial KPI Tiles -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="card kpi-card kpi-gold" style="animation-delay: 0ms;">
+                        <div>
+                            <p class="kpi-label">Grand Realized Revenue</p>
+                            <h3 id="fin-grand-total" class="kpi-value text-2xl">BWP 0</h3>
+                            <p class="kpi-sub" style="color: #34D399;">
+                                <i class="ph ph-check-circle"></i>
+                                Matches Dashboard
+                            </p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-money"></i>
+                        </div>
+                    </div>
+                    <div class="card kpi-card" style="animation-delay: 60ms;">
+                        <div>
+                            <p class="kpi-label">Accommodation Charges</p>
+                            <h3 id="fin-room-revenue" class="kpi-value text-2xl" style="color: var(--text-primary);">BWP 0</h3>
+                            <p class="kpi-sub">Base nightly tariffs applied</p>
+                        </div>
+                        <div class="kpi-icon-wrap" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07);">
+                            <i class="ph ph-building text-slate-400"></i>
+                        </div>
+                    </div>
+                    <div class="card kpi-card kpi-purple" style="animation-delay: 120ms;">
+                        <div>
+                            <p class="kpi-label">F&amp;B &amp; Ancillary Add-ons</p>
+                            <h3 id="fin-addon-revenue" class="kpi-value text-2xl">BWP 0</h3>
+                            <p class="kpi-sub">Dinner &amp; Spa packages</p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-sparkle"></i>
+                        </div>
+                    </div>
+                    <div class="card kpi-card kpi-blue" style="animation-delay: 180ms;">
+                        <div>
+                            <p class="kpi-label">Average Daily Rate (ADR)</p>
+                            <h3 id="fin-adr-rate" class="kpi-value text-2xl">BWP 1,450</h3>
+                            <p class="kpi-sub">Revenue per occupied room</p>
+                        </div>
+                        <div class="kpi-icon-wrap">
+                            <i class="ph ph-trend-up"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Daily Realized Revenue Breakdown</h3>
+                                <p class="card-subtitle">Hover over any bar to see <strong style="color: var(--gold-400);">exactly who stayed, in which room, and for how long.</strong></p>
+                            </div>
+                            <span class="chip chip-gold text-[10px]">
+                                <i class="ph ph-cursor-click"></i>
+                                Hover to Drill Down
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            <div class="h-64 relative">
+                                <canvas id="dailyRevenueChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Payment Channels</h3>
+                                <p class="card-subtitle">Distribution across mobile money &amp; POS</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="h-44 relative flex items-center justify-center">
+                                <canvas id="paymentDonutChart"></canvas>
+                            </div>
+                            <div id="payment-method-legend" class="space-y-2 text-xs pt-3 border-t" style="border-color: var(--border-card);"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Financial Audit Ledger -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Itemized Deep Transaction Stream</h3>
+                            <p class="card-subtitle">Full transparency: Nights calculated, room tariffs, add-ons broken down, and verification methods.</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="data-table w-full">
+                            <thead>
+                                <tr>
+                                    <th class="text-left">Transaction Ref</th>
+                                    <th class="text-left">Guest Profile</th>
+                                    <th class="text-left">Room &amp; Nights</th>
+                                    <th class="text-left">Base Tariff</th>
+                                    <th class="text-left">Add-ons</th>
+                                    <th class="text-left">Verified Method</th>
+                                    <th class="text-right">Net Total (BWP)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="finance-ledger-body" class="divide-y" style="border-color: var(--border-card);"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 4: TAPE CHART (AVAILABILITY MATRIX) -->
+            <!-- ================================================================= -->
+            <main id="view-tapechart" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Availability Matrix — Tape Chart</h2>
+                        <p>Interactive visual room allocation across consecutive calendar dates (August – September 2026)</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                    <div class="flex items-center gap-4 text-[11px] px-4 py-2.5 rounded-xl" style="background: var(--surface-200); border: 1px solid var(--border-card);">
+                        <span class="flex items-center gap-1.5" style="color: var(--text-secondary);">
+                            <span class="w-3 h-3 rounded" style="background: rgba(212,175,55,0.5);"></span>
+                            Confirmed
+                        </span>
+                        <span class="flex items-center gap-1.5" style="color: var(--text-secondary);">
+                            <span class="w-3 h-3 rounded" style="background: rgba(52,211,153,0.5);"></span>
+                            Checked In
+                        </span>
+                        <span class="flex items-center gap-1.5" style="color: var(--text-secondary);">
+                            <span class="w-3 h-3 rounded" style="background: rgba(255,255,255,0.12);"></span>
+                            Checked Out
+                        </span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="overflow-x-auto custom-scroll">
+                        <div class="min-w-[1050px]">
+                            <div class="grid grid-cols-12 border-b text-[11px] font-bold py-3 px-5"
+                                 style="background: rgba(6,11,20,0.7); border-color: var(--border-card); color: var(--text-muted);">
+                                <div class="col-span-2 uppercase tracking-wider" style="color: var(--text-secondary);">Room / Category</div>
+                                <div class="text-center">28 Aug</div>
+                                <div class="text-center">29 Aug</div>
+                                <div class="text-center font-extrabold" style="color: var(--gold-400);">30 Aug</div>
+                                <div class="text-center">31 Aug</div>
+                                <div class="text-center font-extrabold" style="color: var(--gold-400);">01 Sep</div>
+                                <div class="text-center">02 Sep</div>
+                                <div class="text-center">03 Sep</div>
+                                <div class="text-center">04 Sep</div>
+                                <div class="text-center">05 Sep</div>
+                                <div class="text-center">06 Sep</div>
+                            </div>
+                            <div id="tape-chart-rows" class="divide-y" style="border-color: rgba(255,255,255,0.04);"></div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 5: HOUSEKEEPING MATRIX -->
+            <!-- ================================================================= -->
+            <main id="view-housekeeping" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Housekeeping &amp; Task Management</h2>
+                        <p>Track real-time room cleanliness statuses and handle in-stay WhatsApp guest tickets</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="card kpi-card kpi-emerald" style="animation-delay: 0ms;">
+                        <div>
+                            <p class="kpi-label">Clean &amp; Inspected</p>
+                            <h4 id="hk-clean-count" class="kpi-value text-2xl">4</h4>
+                        </div>
+                        <div class="kpi-icon-wrap"><i class="ph ph-check-fat"></i></div>
+                    </div>
+                    <div class="card kpi-card kpi-red" style="animation-delay: 60ms; color: #F87171;">
+                        <div>
+                            <p class="kpi-label">Needs Cleaning (Dirty)</p>
+                            <h4 id="hk-dirty-count" class="kpi-value text-2xl">2</h4>
+                        </div>
+                        <div class="kpi-icon-wrap" style="background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.15);">
+                            <i class="ph ph-warning" style="color: #F87171;"></i>
+                        </div>
+                    </div>
+                    <div class="card kpi-card kpi-amber" style="animation-delay: 120ms; color: #FCD34D;">
+                        <div>
+                            <p class="kpi-label">Currently Occupied</p>
+                            <h4 id="hk-occupied-count" class="kpi-value text-2xl">2</h4>
+                        </div>
+                        <div class="kpi-icon-wrap" style="background: rgba(252,211,77,0.1); border: 1px solid rgba(252,211,77,0.15);">
+                            <i class="ph ph-door-open" style="color: #FCD34D;"></i>
+                        </div>
+                    </div>
+                    <div class="card kpi-card kpi-purple" style="animation-delay: 180ms;">
+                        <div>
+                            <p class="kpi-label">Active Service Tickets</p>
+                            <h4 class="kpi-value text-2xl">1</h4>
+                        </div>
+                        <div class="kpi-icon-wrap"><i class="ph ph-ticket"></i></div>
+                    </div>
+                </div>
+
+                <div id="housekeeping-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 6: GUEST CRM DATABASE -->
+            <!-- ================================================================= -->
+            <main id="view-guests" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Guest CRM &amp; Loyalty Profiles</h2>
+                        <p>Centralized guest history, Omang ID verification archives, and lifetime value tracking</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                </div>
+                <div id="crm-guest-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </main>
+
+
+            <!-- ================================================================= -->
+            <!-- VIEW 7: SYSTEM CONFIGURATION & INTEGRATIONS -->
+            <!-- ================================================================= -->
+            <main id="view-settings" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>Administrative &amp; API Configurations</h2>
+                        <p>Manage currency, language preferences, and Botpress Webhook connectors</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-globe" style="color: var(--gold-400);"></i>
+                                Localization &amp; Currency Preferences
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">Primary Operating Currency</label>
+                                <input type="text" value="BWP — Botswana Pula" disabled class="form-input">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Supported Bot Languages</label>
+                                <input type="text" value="English, Setswana" disabled class="form-input">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Local Tourism Levy Rate</label>
+                                <input type="text" value="BWP 10.00 / night per guest" disabled class="form-input">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-plug" style="color: #34D399;"></i>
+                                Botpress WhatsApp Webhook Bridge
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">Active Firestore Project ID</label>
+                                <input type="text" value="kgosi-sands-dashboard" disabled class="form-input font-mono text-xs" style="color: #34D399;">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Direct REST Endpoint</label>
+                                <input type="text" value="https://firestore.googleapis.com/v1/projects/kgosi-sands-dashboard/..." disabled class="form-input font-mono text-xs" style="color: var(--text-muted);">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Integration Status</label>
+                                <div>
+                                    <span class="chip chip-emerald text-[11px] py-2 px-3">
+                                        <span class="live-dot" style="width:7px;height:7px;"></span>
+                                        200 OK — Ready for Production Calls
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+
+    <!-- ========================================================================= -->
+    <!-- 3. MODAL: OFFICIAL GUEST FOLIO & INVOICE -->
+    <!-- ========================================================================= -->
+    <div id="folio-modal" class="modal-backdrop hidden">
+        <div class="modal-panel max-w-2xl w-full">
+            <div class="modal-header">
+                <div class="flex items-center gap-3.5">
+                    <div class="sidebar-logo-ring w-11 h-11">
+                        <img src="./kgosi.png" alt="Logo">
+                    </div>
+                    <div>
+                        <h3 class="font-serif text-[13px] font-bold uppercase tracking-wider" style="color: var(--text-primary);">Kgosi Sands Hotel &amp; Spa</h3>
+                        <p id="modal-booking-ref" class="text-xs font-mono mt-0.5" style="color: var(--gold-400);">REF: KGOSI-000000</p>
+                    </div>
+                </div>
+                <button id="close-modal-btn" class="modal-close-btn">
+                    <i class="ph ph-x"></i>
+                </button>
+            </div>
+
+            <div class="modal-body space-y-5">
+                <div class="grid grid-cols-2 gap-4 p-4 rounded-xl" style="background: rgba(6,11,20,0.5); border: 1px solid var(--border-card);">
+                    <div>
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider mb-1" style="color: var(--text-muted);">Registered Guest</p>
+                        <p id="modal-guest-name" class="font-bold text-[13px]" style="color: var(--text-primary);">Guest Name</p>
+                        <p id="modal-guest-id" class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Omang / ID: 00000000</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider mb-1" style="color: var(--text-muted);">WhatsApp / Contact</p>
+                        <p id="modal-guest-phone" class="font-mono mt-0.5" style="color: #34D399;">+267 0000000</p>
+                        <p id="modal-guest-dates" class="text-[11px] mt-0.5" style="color: var(--text-secondary);">30 Aug 2026 → 01 Sep 2026</p>
+                    </div>
+                </div>
+
+                <div class="rounded-xl overflow-hidden" style="border: 1px solid var(--border-card);">
+                    <table class="w-full text-left text-xs">
+                        <thead style="background: rgba(6,11,20,0.6);">
+                            <tr>
+                                <th class="p-3.5 text-[9.5px] font-bold uppercase tracking-wider" style="color: var(--text-muted); border-bottom: 1px solid var(--border-card);">Item Description</th>
+                                <th class="p-3.5 text-center text-[9.5px] font-bold uppercase tracking-wider" style="color: var(--text-muted); border-bottom: 1px solid var(--border-card);">Category</th>
+                                <th class="p-3.5 text-right text-[9.5px] font-bold uppercase tracking-wider" style="color: var(--text-muted); border-bottom: 1px solid var(--border-card);">Amount (BWP)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-ledger-rows" class="divide-y" style="border-color: var(--border-card); color: var(--text-secondary);"></tbody>
+                        <tfoot>
+                            <tr style="background: rgba(6,11,20,0.5); border-top: 1px solid var(--border-card);">
+                                <td colspan="2" class="p-3.5 font-bold text-[12px]" style="color: var(--text-secondary);">Total Billed (Inclusive of 14% VAT &amp; Tourism Levy)</td>
+                                <td id="modal-total-amount" class="p-3.5 text-right font-extrabold text-[13px]" style="color: var(--gold-400);">BWP 0.00</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="flex items-center justify-between p-3.5 rounded-xl" style="background: rgba(6,11,20,0.4); border: 1px solid var(--border-card);">
+                    <div class="flex items-center gap-2.5">
+                        <i class="ph ph-credit-card text-lg" style="color: var(--gold-400);"></i>
+                        <span id="modal-payment-method" class="font-semibold text-[12px]" style="color: var(--text-secondary);">Payment via MyZaka</span>
+                    </div>
+                    <span id="modal-payment-status" class="chip chip-emerald text-[11px]">
+                        Paid in Full
+                    </span>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button onclick="window.print()" class="btn-secondary text-[12px]">
+                    <i class="ph ph-printer"></i>
+                    Print Tax Invoice
+                </button>
+                <button id="close-modal-footer-btn" class="btn-primary text-[12px]">
+                    Close Folio
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ========================================================================= -->
+    <!-- 4. MODAL: QUICK WALK-IN RESERVATION -->
+    <!-- ========================================================================= -->
+    <div id="walkin-modal" class="modal-backdrop hidden">
+        <div class="modal-panel max-w-lg w-full">
+            <div class="modal-header">
+                <h3 class="font-bold text-[13px] flex items-center gap-2" style="color: var(--text-primary);">
+                    <i class="ph ph-plus-circle text-lg" style="color: var(--gold-400);"></i>
+                    New Walk-In Reservation
+                </h3>
+                <button id="close-walkin-btn" class="modal-close-btn">
+                    <i class="ph ph-x"></i>
+                </button>
+            </div>
+
+            <form id="walkin-form" class="modal-body space-y-4">
+                <div class="form-group">
+                    <label class="form-label">Guest Profile</label>
+                    <select id="walkin-existing" class="form-select">
+                        <option value="new">Create a new guest</option>
+                    </select>
+                    <p class="text-[10.5px] mt-1" style="color: var(--text-muted);">Choose an existing customer or enter a new guest below.</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Full Guest Name</label>
+                    <input type="text" id="walkin-name" required placeholder="e.g. Masego Ditshupo" class="form-input">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="form-group mb-0">
+                        <label class="form-label">ID Type</label>
+                        <select id="walkin-idtype" class="form-select">
+                            <option value="Omang">Omang (National ID)</option>
+                            <option value="Passport">Passport</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="form-label">ID Number</label>
+                        <input type="text" id="walkin-idnum" required placeholder="877000000" class="form-input">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Payment Method</label>
+                    <select id="walkin-payment-method" class="form-select">
+                        <option value="Paid at Hotel">Paid at Hotel</option>
+                        <option value="MyZaka">MyZaka</option>
+                        <option value="Orange Money">Orange Money</option>
+                        <option value="FNB POS">FNB POS</option>
+                        <option value="Pay at Property">Pay at Property</option>
+                    </select>
+                    <p id="walkin-payment-help" class="text-[10.5px] mt-1" style="color: var(--text-muted);">Physical hotel payments do not require proof of payment.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="form-group mb-0">
+                        <label class="form-label">Room Assignment</label>
+                        <select id="walkin-room" class="form-select">
+                            <option value="101" data-type="Classic Room" data-rate="1200">Room 101 — Classic · BWP 1,200</option>
+                            <option value="102" data-type="Classic Room" data-rate="1200">Room 102 — Classic · BWP 1,200</option>
+                            <option value="201" data-type="Superior Room" data-rate="1550">Room 201 — Superior · BWP 1,550</option>
+                            <option value="202" data-type="Superior Room" data-rate="1550">Room 202 — Superior · BWP 1,550</option>
+                            <option value="301" data-type="Executive Suite" data-rate="2400">Room 301 — Suite · BWP 2,400</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="form-label">WhatsApp Number</label>
+                        <input type="text" id="walkin-phone" required placeholder="+267 72000000" class="form-input">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="form-group mb-0">
+                        <label class="form-label">Check-in Date</label>
+                        <input type="date" id="walkin-checkin" value="2026-08-30" class="form-input">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="form-label">Check-out Date</label>
+                        <input type="date" id="walkin-checkout" value="2026-09-01" class="form-input">
+                    </div>
+                </div>
+
+                <div class="modal-footer -mx-6 -mb-6 mt-4">
+                    <button type="button" id="close-walkin-footer-btn" class="btn-secondary text-[12px]">Cancel</button>
+                    <button type="submit" class="btn-primary text-[12px]">
+                        <i class="ph ph-floppy-disk"></i>
+                        Save Confirmed Reservation
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- MODAL: RESOLVE ROOM CONFLICT -->
+    <div id="reassign-modal" class="modal-backdrop hidden">
+        <div class="modal-panel max-w-md w-full" style="border-color: rgba(248,113,113,0.2);">
+            <div class="modal-header">
+                <div>
+                    <h3 class="font-bold text-[13px]" style="color: var(--text-primary);">Resolve Room Conflict</h3>
+                    <p class="text-xs mt-1" style="color: var(--text-secondary);">Assign the displaced reservation to an available room.</p>
+                </div>
+                <button id="close-reassign-btn" type="button" class="modal-close-btn" aria-label="Close room conflict dialog">
+                    <i class="ph ph-x"></i>
+                </button>
+            </div>
+            <div class="modal-body space-y-4">
+                <div class="form-group">
+                    <label class="form-label" for="reassign-room-select">New Room Assignment</label>
+                    <select id="reassign-room-select" class="form-select">
+                        <option value="102">Room 102 — Classic Room</option>
+                        <option value="202">Room 202 — Superior Room</option>
+                        <option value="301">Room 301 — Executive Suite</option>
+                    </select>
+                </div>
+                <button id="confirm-reassign-btn" type="button" class="btn-primary w-full justify-center">
+                    Confirm Room Reassignment
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- MODAL: EARLY CHECKOUT REASON -->
+    <div id="early-checkout-modal" class="modal-backdrop hidden">
+        <div class="modal-panel max-w-md w-full" style="border-color: rgba(252,211,77,0.2);">
+            <div class="modal-header">
+                <div>
+                    <h3 class="font-bold text-[13px]" style="color: var(--text-primary);">Record Early Checkout</h3>
+                    <p class="text-xs mt-1" style="color: var(--text-secondary);">This checkout is earlier than the reservation date. Record the reason to continue.</p>
+                </div>
+            </div>
+            <form id="early-checkout-form" class="modal-body space-y-4">
+                <div class="form-group">
+                    <label class="form-label" for="early-checkout-reason">Reason for Early Checkout</label>
+                    <textarea id="early-checkout-reason" required rows="4" class="form-textarea"
+                              placeholder="Enter the guest's reason..."></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button id="cancel-early-checkout-btn" type="button" class="btn-secondary text-[12px]">Cancel</button>
+                    <button type="submit" class="btn-primary text-[12px]" style="background: linear-gradient(135deg, #D97706, #FBBF24);">
+                        <i class="ph ph-sign-out"></i>
+                        Record Checkout
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container"></div>
+
+
+    <!-- Inline script for live clock + particles + modal close shortcut -->
+    <script>
+        // Live Clock
+        function updateClock() {
+            const el = document.getElementById('live-clock');
+            if (!el) return;
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2,'0');
+            const m = String(now.getMinutes()).padStart(2,'0');
+            const s = String(now.getSeconds()).padStart(2,'0');
+            el.textContent = `${h}:${m}:${s}`;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // Cancel buttons for walkin modal footer
+        document.addEventListener('DOMContentLoaded', () => {
+            const closeWalkinFooter = document.getElementById('close-walkin-footer-btn');
+            if (closeWalkinFooter) {
+                closeWalkinFooter.addEventListener('click', () => {
+                    document.getElementById('walkin-modal').classList.add('hidden');
+                });
+            }
+        });
+
+        // Particle Canvas (decorative gold dust)
+        (function() {
+            const canvas = document.getElementById('particles-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+            const COUNT = 45;
+
+            function resize() {
+                canvas.width  = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            function rand(min, max) { return Math.random() * (max - min) + min; }
+
+            function createParticle() {
+                return {
+                    x: rand(0, canvas.width),
+                    y: rand(0, canvas.height),
+                    r: rand(1, 2.5),
+                    dx: rand(-0.15, 0.15),
+                    dy: rand(-0.2, -0.05),
+                    alpha: rand(0.3, 0.7),
+                    color: `rgba(212,175,55,${rand(0.3, 0.7)})`,
+                };
+            }
+
+            for (let i = 0; i < COUNT; i++) particles.push(createParticle());
+
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach((p, i) => {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = p.color;
+                    ctx.fill();
+                    p.x += p.dx;
+                    p.y += p.dy;
+                    if (p.y < -5 || p.x < -5 || p.x > canvas.width + 5) {
+                        particles[i] = createParticle();
+                        particles[i].y = canvas.height + 5;
+                    }
+                });
+                requestAnimationFrame(draw);
+            }
+            draw();
+        })();
+    </script>
+
+    <!-- Application Script -->
+    <script type="module" src="./app.js"></script>
+
+    <!-- Code injected by live-server -->
+    <script>
+        // <![CDATA[  <!-- For SVG support
+        if ('WebSocket' in window) {
+            (function () {
+                function refreshCSS() {
+                    var sheets = [].slice.call(document.getElementsByTagName("link"));
+                    var head = document.getElementsByTagName("head")[0];
+                    for (var i = 0; i < sheets.length; ++i) {
+                        var elem = sheets[i];
+                        var parent = elem.parentElement || head;
+                        parent.removeChild(elem);
+                        var rel = elem.rel;
+                        if (elem.href && typeof rel != "string" || rel.length == 0 || rel.toLowerCase() == "stylesheet") {
+                            var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
+                            elem.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_cacheOverride=' + (new Date().valueOf());
+                        }
+                        parent.appendChild(elem);
+                    }
+                }
+                var protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
+                var address = protocol + window.location.host + window.location.pathname + '/ws';
+                var socket = new WebSocket(address);
+                socket.onmessage = function (msg) {
+                    if (msg.data == 'reload') window.location.reload();
+                    else if (msg.data == 'refreshcss') refreshCSS();
+                };
+                if (sessionStorage && !sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer')) {
+                    console.log('Live reload enabled.');
+                    sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer', true);
+                }
+            })();
+        }
+        else {
+            console.error('Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.');
+        }
+        // ]]>
+    </script>
+</body>
+</html>
