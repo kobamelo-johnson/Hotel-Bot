@@ -6,9 +6,15 @@ import {
     setDoc
 } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
 
-import { app, db, auth, getUserRole, getCurrentUser } from "./auth.js";
+import { app, db, auth, getUserRole, getCurrentUser, firebaseConfig } from "./auth.js";
 import {
     updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider
+} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
+import {
+    initializeApp
+} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+import {
+    getAuth, createUserWithEmailAndPassword, signOut
 } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 
 let guestProfiles = [];
@@ -21,6 +27,7 @@ let activeDateFilter = { start: null, end: null };
 let isInitialLoad = true;
 let currentReassignGuestId = null;
 let earlyCheckoutGuestId = null;
+let activeHKFilter = 'all';
 
 let currentCalDate = new Date(2026, 7, 1);
 let selectedDayForRoster = "30-08-2026";
@@ -210,7 +217,7 @@ const BUILTIN_ROLES = window.KGOSI_BUILTIN_ROLES || {
     manager:      { label: "Manager",       home: "dashboard", nav: ALL_VIEWS.map(v => v[0]), is_admin: true },
     finance:      { label: "Finance",       home: "finance",   nav: ["dashboard","finance","guests","profile"], is_admin: false },
     frontdesk:    { label: "Front Desk",    home: "dashboard", nav: ["dashboard","calendar","tapechart","housekeeping","guests","profile"], is_admin: false },
-    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","profile"], is_admin: false }
+    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","calendar","tapechart","profile"], is_admin: false }
 };
 const POSITIONS = window.KGOSI_POSITIONS || [
     { label: "General Manager", role: "admin" }, { label: "Financial Manager", role: "admin" },
@@ -237,6 +244,7 @@ onSnapshot(collection(db, "roles"), (snapshot) => {
     snapshot.forEach(d => customRoles.push({ id: d.id, ...d.data() }));
     renderStaff();
     renderProfile();
+    fillAddStaffSelects();
 }, () => {});
 
 onSnapshot(collection(db, "users"), (snapshot) => {
@@ -328,6 +336,83 @@ function fillPositions(selectEl, selected) {
     const positions = POSITIONS;
     selectEl.innerHTML = positions.map(p => `<option value="${p.label}" ${p.label === selected ? 'selected' : ''}>${p.label}</option>`).join('');
 }
+
+// ---- Admin / manager adds a worker from Settings: they can sign in immediately ----
+function fillAddStaffSelects() {
+    fillPositions(document.getElementById('as-position'));
+    const roleSel = document.getElementById('as-role');
+    if (roleSel) {
+        const current = roleSel.value;
+        roleSel.innerHTML = allRoleOptions().filter(o => o.id !== 'pending')
+            .map(o => `<option value="${o.id}" ${o.id === current ? 'selected' : ''}>${o.label}</option>`).join('');
+    }
+}
+fillAddStaffSelects();
+
+let secondaryApp = null;
+function getSecondaryAuth() {
+    if (!secondaryApp) secondaryApp = initializeApp(firebaseConfig, "kgosi-add-staff");
+    return getAuth(secondaryApp);
+}
+
+document.getElementById('add-staff-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const role = getUserRole();
+    const canManage = role === 'admin' || role === 'manager';
+    if (!canManage) {
+        showToastNotification('Only administrators and managers can add staff members.', 'error');
+        return;
+    }
+    const firstName = document.getElementById('as-firstname').value.trim();
+    const surname = document.getElementById('as-surname').value.trim();
+    const email = document.getElementById('as-email').value.trim();
+    const pin = document.getElementById('as-pin').value;
+    const position = document.getElementById('as-position').value;
+    const roleSel = document.getElementById('as-role').value;
+    if (!firstName || !surname || !email || !pin) {
+        showToastNotification('Fill in first name, surname, email and a temporary PIN.', 'error');
+        return;
+    }
+    if (pin.length < 6) {
+        showToastNotification('Temporary PIN must be at least 6 characters.', 'error');
+        return;
+    }
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+        // Secondary app so the new account's session never touches the admin's session.
+        const secondaryAuth = getSecondaryAuth();
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pin);
+        await signOut(secondaryAuth);
+        const positionRole = POSITIONS.find(p => p.label === position)?.role || 'frontdesk';
+        const fullName = `${firstName} ${surname}`.trim();
+        await setDoc(doc(db, "users", cred.user.uid), {
+            email,
+            first_name: firstName,
+            surname,
+            name: fullName,
+            position,
+            phone: null,
+            photo: null,
+            role: roleSel,
+            default_role: positionRole,
+            createdAt: new Date().toISOString(),
+            lastLoginAt: new Date().toISOString(),
+            created_by: auth.currentUser?.uid || null
+        });
+        e.target.reset();
+        fillAddStaffSelects();
+        showToastNotification(`${fullName} added — they can sign in immediately with ${email}.`, 'success');
+    } catch (err) {
+        const code = err?.code || '';
+        const msg = code === 'auth/email-already-in-use'
+            ? 'That email already has an account — set their role in the staff table above instead.'
+            : (err?.message || 'Could not add staff member.');
+        showToastNotification(msg, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+});
 
 function renderProfile() {
     if (!myProfile) return;
@@ -1161,7 +1246,86 @@ function renderTapeChart() {
     }).join('');
 }
 
+const HK_FILTERS = [
+    ['all', 'All rooms'],
+    ['unattended', 'Needs cleaning'],
+    ['in_progress', 'In progress'],
+    ['complete', 'Ready'],
+    ['occupied', 'Occupied'],
+    ['departures', 'Departures today'],
+    ['arrivals', 'Arrivals today']
+];
+
+function pmsTodayStr() { return formatDateToCustom(new Date()); }
+
+function roomStays(roomNumber) {
+    return allGuests.filter(g => g.room_number === roomNumber && !g.isDisplaced && g.booking_status !== 'Checked-Out');
+}
+
+function roomPriority(roomNumber) {
+    const today = pmsTodayStr();
+    const stays = roomStays(roomNumber);
+    const dep = stays.find(g => g.check_out_date === today);
+    if (dep) return { key: 'departures', label: 'Departure today', chip: 'chip-red', guest: dep };
+    const arr = stays.find(g => g.check_in_date === today && g.booking_status !== 'Checked-In');
+    if (arr) return { key: 'arrivals', label: 'Arrival today', chip: 'chip-gold', guest: arr };
+    return null;
+}
+
+function nextArrival(roomNumber) {
+    const today = parseCustomDate(pmsTodayStr());
+    return roomStays(roomNumber)
+        .filter(g => g.booking_status !== 'Checked-In' && parseCustomDate(g.check_in_date) >= today)
+        .sort((a, b) => parseCustomDate(a.check_in_date) - parseCustomDate(b.check_in_date))[0] || null;
+}
+
+function hkRoomMatches(room, filter) {
+    const state = roomDisplayState(room.number);
+    switch (filter) {
+        case 'unattended': return state.key === 'unattended';
+        case 'in_progress': return state.key === 'in_progress';
+        case 'complete': return state.key === 'complete';
+        case 'occupied': return state.key === 'occupied';
+        case 'departures': return !!roomPriority(room.number) && roomPriority(room.number).key === 'departures';
+        case 'arrivals': return !!roomPriority(room.number) && roomPriority(room.number).key === 'arrivals';
+        default: return true;
+    }
+}
+
+function fmtUpdated(ts) {
+    if (!ts) return '—';
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    if (isNaN(d.getTime())) return '—';
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${formatDateToCustom(d)} ${hh}:${mm}`;
+}
+
+function renderHKFilters() {
+    const bar = document.getElementById('hk-filter-bar');
+    if (!bar) return;
+    const counts = { all: hotelRooms.length };
+    hotelRooms.forEach(r => {
+        const st = roomDisplayState(r.number).key;
+        counts[st] = (counts[st] || 0) + 1;
+        const pri = roomPriority(r.number);
+        if (pri) counts[pri.key] = (counts[pri.key] || 0) + 1;
+    });
+    bar.innerHTML = HK_FILTERS.map(([key, label]) => `
+        <button type="button" class="hk-filter-pill ${activeHKFilter === key ? 'active' : ''}"
+                onclick="window.filterHK('${key}')" aria-pressed="${activeHKFilter === key}">
+            ${label} <span class="hk-filter-count">${counts[key] || 0}</span>
+        </button>
+    `).join('');
+}
+
+window.filterHK = function(key) {
+    activeHKFilter = HK_FILTERS.some(([k]) => k === key) ? key : 'all';
+    renderHousekeeping();
+};
+
 function renderHousekeeping() {
+    renderHKFilters();
     const states = hotelRooms.map(r => roomDisplayState(r.number));
     const cleanCount = states.filter(s => s.key === 'complete').length;
     const dirtyCount = states.filter(s => s.key === 'unattended').length;
@@ -1172,9 +1336,30 @@ function renderHousekeeping() {
     if (document.getElementById('hk-occupied-count')) document.getElementById('hk-occupied-count').innerText = occupiedCount;
     if (document.getElementById('hk-progress-count')) document.getElementById('hk-progress-count').innerText = progressCount;
 
-    document.getElementById('housekeeping-grid').innerHTML = hotelRooms.map(room => {
+    const STATE_RANK = { unattended: 0, in_progress: 1, occupied: 2, complete: 3 };
+    const visibleRooms = hotelRooms
+        .filter(r => hkRoomMatches(r, activeHKFilter))
+        .sort((a, b) => {
+            const pa = roomPriority(a.number), pb = roomPriority(b.number);
+            if (!!pa !== !!pb) return pa ? -1 : 1;
+            const ra = STATE_RANK[roomDisplayState(a.number).key];
+            const rb = STATE_RANK[roomDisplayState(b.number).key];
+            if (ra !== rb) return ra - rb;
+            return String(a.number).localeCompare(String(b.number));
+        });
+
+    const grid = document.getElementById('housekeeping-grid');
+    if (visibleRooms.length === 0) {
+        grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><i class="ph ph-funnel-x empty-icon" aria-hidden="true"></i><p class="empty-title">No rooms match this filter</p><p class="empty-sub">Switch filter to see other rooms.</p></div>`;
+        return;
+    }
+
+    grid.innerHTML = visibleRooms.map(room => {
         const state = roomDisplayState(room.number);
         const occupant = allGuests.find(g => g.room_number === room.number && !g.isDisplaced && g.booking_status === 'Checked-In');
+        const pri = roomPriority(room.number);
+        const arrival = nextArrival(room.number);
+        const updatedStr = fmtUpdated(roomStatusMap[room.number]?.updated_at);
         let action = '';
         if (state.key === 'unattended') {
             action = `<button type="button" class="hk-action-btn hk-action-start" onclick="window.setRoomHK('${room.number}', 'in_progress')" aria-label="Start cleaning room ${room.number}"><i class="ph ph-broom" aria-hidden="true"></i> Start cleaning</button>`;
@@ -1186,7 +1371,13 @@ function renderHousekeeping() {
             action = `<span class="cell-muted text-[10.5px]">Front desk event</span>`;
         }
         const occupantHTML = occupant
-            ? `<div class="hk-occupant mt-1"><i class="ph ph-user" style="color: var(--gold-400);" aria-hidden="true"></i> ${occupant.full_name} · until ${occupant.check_out_date}</div>`
+            ? `<div class="hk-detail"><i class="ph ph-user" style="color: var(--gold-400);" aria-hidden="true"></i> <span><strong style="color: var(--text-primary);">${occupant.full_name}</strong> · in-house until ${occupant.check_out_date} (${calculateNights(occupant.check_in_date, occupant.check_out_date)} nights)</span></div>`
+            : '';
+        const arrivalHTML = !occupant && arrival
+            ? `<div class="hk-detail"><i class="ph ph-calendar-plus" style="color: var(--gold-400);" aria-hidden="true"></i> <span>Next arrival: <strong style="color: var(--text-primary);">${arrival.full_name}</strong> · ${arrival.check_in_date} → ${arrival.check_out_date}</span></div>`
+            : '';
+        const priorityHTML = pri
+            ? `<div class="hk-detail"><i class="ph ph-alarm" aria-hidden="true"></i> <span class="chip ${pri.chip} text-[9.5px] py-0.5 px-2">${pri.label}: ${pri.guest.full_name}</span></div>`
             : '';
         return `
         <div class="hk-room-card">
@@ -1197,9 +1388,13 @@ function renderHousekeeping() {
                 </div>
                 <span class="chip ${state.chip}">${state.label}</span>
             </div>
-            ${occupantHTML}
+            <div class="space-y-1.5 mb-3">
+                ${priorityHTML}
+                ${occupantHTML}
+                ${arrivalHTML}
+            </div>
             <div class="flex items-center justify-between text-xs pt-3 mt-3" style="border-top: 1px solid var(--border-card);">
-                <span class="text-[11px]" style="color: var(--text-muted);">${state.key === 'complete' ? 'Sellable now' : state.key === 'occupied' ? 'In-house guest' : 'Not sellable'}</span>
+                <span class="text-[10px] hk-updated" style="color: var(--text-muted);"><i class="ph ph-clock" aria-hidden="true"></i> Updated ${updatedStr} · ${state.key === 'complete' ? 'Sellable now' : state.key === 'occupied' ? 'In-house guest' : 'Not sellable'}</span>
                 ${action}
             </div>
         </div>

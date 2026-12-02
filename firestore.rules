@@ -10,11 +10,18 @@ service cloud.firestore {
         && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
+    function isManager() {
+      return signedIn()
+        && exists(/databases/$(db)/documents/users/$(request.auth.uid))
+        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'manager';
+    }
+
     // Staff profiles. Self-signup allowed (role forced to 'pending'),
     // but only an admin can change anyone's role.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid;
+      // Self-signup, or an admin/manager pre-creating a staff account from Settings → Team & Roles.
+      allow create: if signedIn() && (request.auth.uid == uid || isAdmin() || isManager());
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));

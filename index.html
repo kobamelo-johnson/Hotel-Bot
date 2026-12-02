@@ -49,13 +49,13 @@
 
     <canvas id="particles-canvas" class="fixed inset-0 pointer-events-none z-0" style="opacity:0.35;" aria-hidden="true"></canvas>
 
-    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-500"
-         style="background: radial-gradient(ellipse at 50% 110%, rgba(180,130,20,0.12) 0%, #060B14 55%);">
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-500">
 
-        <div class="absolute inset-0 bg-cover bg-center" aria-hidden="true"
-             style="background-image: url('https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?q=80&w=2070&auto=format&fit=crop'); opacity: 0.08; filter: blur(3px);"></div>
-        <div class="absolute inset-0" aria-hidden="true" style="background: linear-gradient(to top, #060B14 0%, rgba(6,11,20,0.7) 50%, rgba(6,11,20,0.5) 100%);"></div>
-
+        <div class="absolute inset-0 pointer-events-none" aria-hidden="true"
+             style="background:
+                radial-gradient(900px 500px at 50% 118%, rgba(212,175,55,0.14) 0%, transparent 60%),
+                radial-gradient(700px 420px at 88% -8%, rgba(56,130,246,0.07) 0%, transparent 60%),
+                linear-gradient(to top, #060B14 0%, rgba(6,11,20,0.55) 55%, rgba(6,11,20,0.35) 100%);"></div>
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
             <div class="w-[600px] h-[600px] rounded-full border border-gold-400/5 animate-pulse"></div>
         </div>
@@ -81,6 +81,15 @@
                 <p class="mt-3 text-[11px] font-medium" style="color: rgba(169,182,204,0.9);">Operations &amp; Management Hub</p>
             </div>
 
+            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5" role="tablist" aria-label="Sign in or sign up"
+                 style="background: rgba(4,8,16,0.6); border: 1px solid var(--border-card);">
+                <button type="button" id="tab-signin" role="tab" aria-selected="true" aria-controls="panel-signin"
+                        class="auth-tab active">Sign In</button>
+                <button type="button" id="tab-signup" role="tab" aria-selected="false" aria-controls="panel-signup"
+                        class="auth-tab">Sign Up</button>
+            </div>
+
+            <div id="panel-signin" role="tabpanel" aria-labelledby="tab-signin">
             <div class="space-y-3 text-left">
                 <button type="button" id="google-login-btn" class="social-auth-btn">
                     <i class="ph ph-google-logo" aria-hidden="true"></i>
@@ -115,9 +124,40 @@
 
                 <button type="submit" class="login-submit-btn mt-2 flex items-center justify-center gap-2 w-full">
                     <i class="ph ph-sign-in text-base font-bold" aria-hidden="true"></i>
-                    <span>Access Operational Hub</span>
+                    <span>Sign In to Operational Hub</span>
                 </button>
             </form>
+            </div>
+
+            <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" class="hidden">
+                <p class="text-[11px] text-left mb-4" style="color: rgba(169,182,204,0.9);">
+                    New staff: create your account with a work email and PIN, or use Gmail / Outlook above.
+                    A manager approves you before access is granted.
+                </p>
+                <form id="signup-form" class="space-y-4 text-left">
+                    <div>
+                        <label class="form-label" for="signup-email" style="color: rgba(169,182,204,0.85);">Work Email</label>
+                        <div class="relative">
+                            <i class="ph ph-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-base" style="color: rgba(126,143,171,0.8); pointer-events: none;" aria-hidden="true"></i>
+                            <input type="email" id="signup-email" autocomplete="email" placeholder="name@kgosisands.co.bw" required class="form-input pl-10">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="form-label" for="signup-password" style="color: rgba(169,182,204,0.85);">Choose PIN</label>
+                            <input type="password" id="signup-password" autocomplete="new-password" minlength="6" placeholder="min. 6 chars" required class="form-input">
+                        </div>
+                        <div>
+                            <label class="form-label" for="signup-confirm" style="color: rgba(169,182,204,0.85);">Confirm PIN</label>
+                            <input type="password" id="signup-confirm" autocomplete="new-password" minlength="6" placeholder="repeat PIN" required class="form-input">
+                        </div>
+                    </div>
+                    <button type="submit" class="login-submit-btn mt-2 flex items-center justify-center gap-2 w-full">
+                        <i class="ph ph-user-plus text-base font-bold" aria-hidden="true"></i>
+                        <span>Create Staff Account</span>
+                    </button>
+                </form>
+            </div>
 
             <p id="auth-error-msg" role="alert" class="hidden mt-5 text-left text-[11px] font-medium px-3.5 py-2.5 rounded-lg"
                style="color: #F87171; background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.2);"></p>
@@ -664,7 +704,7 @@
                 <div class="view-header">
                     <div class="view-title">
                         <h2>Housekeeping &amp; Task Management</h2>
-                        <p>Track real-time room cleanliness statuses and handle in-stay WhatsApp guest tickets</p>
+                        <p>Live room board synced with the front desk — room dates, departures, arrivals, calendar and tape chart stay in sync</p>
                         <div class="view-title-accent"></div>
                     </div>
                 </div>
@@ -703,6 +743,8 @@
                         <div class="kpi-icon-wrap"><i class="ph ph-broom" aria-hidden="true"></i></div>
                     </div>
                 </div>
+
+                <div id="hk-filter-bar" class="flex items-center gap-2 flex-wrap"></div>
 
                 <div id="housekeeping-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
             </main>
@@ -797,6 +839,40 @@
                                     </thead>
                                     <tbody id="staff-table-body"></tbody>
                                 </table>
+                            </div>
+                            <div class="p-4 rounded-xl mb-5" style="background: var(--inset-bg); border: 1px solid var(--border-card);">
+                                <p class="text-[10px] font-bold uppercase tracking-[0.12em] mb-3" style="color: var(--text-muted);">Add staff member (they can sign in immediately)</p>
+                                <form id="add-staff-form" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-firstname">First Name</label>
+                                        <input type="text" id="as-firstname" required class="form-input" placeholder="Masego">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-surname">Surname</label>
+                                        <input type="text" id="as-surname" required class="form-input" placeholder="Ditshupo">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-email">Work Email</label>
+                                        <input type="email" id="as-email" required class="form-input" placeholder="name@kgosisands.co.bw">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-pin">Temporary PIN</label>
+                                        <input type="password" id="as-pin" required minlength="6" class="form-input" placeholder="min. 6 chars">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-position">Position</label>
+                                        <select id="as-position" class="form-select"></select>
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="as-role">Role</label>
+                                        <select id="as-role" class="form-select"></select>
+                                    </div>
+                                    <div class="md:col-span-3 flex justify-end">
+                                        <button type="submit" class="btn-primary text-[11.5px]">
+                                            <i class="ph ph-user-plus" aria-hidden="true"></i> Add Staff Member
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                             <div class="p-4 rounded-xl" style="background: var(--inset-bg); border: 1px solid var(--border-card);">
                                 <p class="text-[10px] font-bold uppercase tracking-[0.12em] mb-3" style="color: var(--text-muted);">Create custom role</p>

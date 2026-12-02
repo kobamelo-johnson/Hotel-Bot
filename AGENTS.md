@@ -145,3 +145,13 @@ Invariants:
 - v1.1 (22 Nov 2026): real Firebase Auth (Gmail/Outlook/PIN), role gate,
   security rules; fake login removed.
 - v1.0: prototype with fake login and merged guest/stay docs.
+- v1.5 (03 Dec 2026): housekeeping workspace — filter pills (all / needs
+  cleaning / in progress / ready / occupied / departures & arrivals today),
+  room cards show occupant + stay dates, next arrival, priority chip and
+  last-updated time, all live-synced via `room_status`; housekeeping role now
+  also gets Calendar + Tape Chart; login screen framed as Sign In / Sign Up
+  tabs with email+PIN self sign-up (lands on onboarding, then pending
+  approval); admins/managers can add a worker from Settings → Team & Roles
+  (secondary Firebase app, so the new account can sign in immediately);
+  `firestore.rules`: `isManager()` helper, users create also allowed for
+  manager. Deploy the updated rules in the Firebase console.

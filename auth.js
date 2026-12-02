@@ -6,7 +6,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
 import {
     getAuth, GoogleAuthProvider, OAuthProvider,
-    signInWithPopup, signInWithEmailAndPassword,
+    signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword,
     onAuthStateChanged, signOut, updateProfile
 } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 import {
@@ -15,7 +15,7 @@ import {
 
 // ---- Firebase config (this stays public by design; your API key is not a secret.
 // ---- Security comes from the Firestore rules + Auth, not from hiding this.)
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyCUtbxD0RY3URXoGQ6V_XjTHK71nBv1mZE",
   authDomain: "kgosi-sands-dashboard.firebaseapp.com",
   projectId: "kgosi-sands-dashboard",
@@ -58,7 +58,7 @@ function setAuthBusy(busy) {
         submit.classList.toggle('auth-busy', busy);
         submit.innerHTML = busy
             ? '<i class="ph ph-circle-notch ph-spin text-base font-bold"></i><span>Verifying…</span>'
-            : '<i class="ph ph-sign-in text-base font-bold"></i><span>Access Operational Hub</span>';
+            : '<i class="ph ph-sign-in text-base font-bold"></i><span>Sign In to Operational Hub</span>';
     }
 }
 function showAuthError(msg) { if (authError) { authError.innerText = msg; authError.classList.remove('hidden'); } }
@@ -72,6 +72,8 @@ function friendlyError(err) {
     if (code.includes("unauthorized-domain"))  return "This domain is not authorised in Firebase → Authentication → Settings. Add it to Authorized domains.";
     if (code.includes("invalid-credential") || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-email")
         return "Incorrect staff email or PIN. Please try again.";
+    if (code === "auth/email-already-in-use") return "This email already has an account — switch to the Sign In tab.";
+    if (code === "auth/weak-password")        return "PIN is too weak — use at least 6 characters.";
     if (code.includes("operation-not-allowed")) return "This sign-in method is not enabled in the Firebase console yet.";
     if (code.includes("network-request-failed")) return "Network problem — check your connection and try again.";
     return err?.message || "Sign-in failed. Please try again.";
@@ -101,6 +103,62 @@ staffForm?.addEventListener('submit', (e) => {
     const pin   = document.getElementById('login-password').value;
     if (!email || !pin) { showAuthError("Enter your staff email and PIN."); return; }
     handleLogin(() => signInWithEmailAndPassword(auth, email, pin));
+});
+
+// ---- Sign In / Sign Up tabs ----
+const tabSignin   = document.getElementById('tab-signin');
+const tabSignup   = document.getElementById('tab-signup');
+const panelSignin = document.getElementById('panel-signin');
+const panelSignup = document.getElementById('panel-signup');
+const signupForm  = document.getElementById('signup-form');
+
+function switchAuthTab(which) {
+    const isSignin = which === 'signin';
+    tabSignin?.classList.toggle('active', isSignin);
+    tabSignup?.classList.toggle('active', !isSignin);
+    tabSignin?.setAttribute('aria-selected', String(isSignin));
+    tabSignup?.setAttribute('aria-selected', String(!isSignin));
+    panelSignin?.classList.toggle('hidden', !isSignin);
+    panelSignup?.classList.toggle('hidden', isSignin);
+    clearAuthFeedback();
+}
+
+tabSignin?.addEventListener('click', () => switchAuthTab('signin'));
+tabSignup?.addEventListener('click', () => switchAuthTab('signup'));
+
+// Arrow-key navigation across the two tabs (role="tablist")
+document.querySelector('[role="tablist"]')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = tabSignin?.classList.contains('active') ? 'signup' : 'signin';
+    switchAuthTab(next);
+    (next === 'signup' ? tabSignup : tabSignin)?.focus();
+});
+
+// New staff sign-up: email + PIN. On success onAuthStateChanged shows the
+// first-login onboarding form; the account then waits for manager approval.
+signupForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email   = document.getElementById('signup-email').value.trim();
+    const pin     = document.getElementById('signup-password').value;
+    const confirm = document.getElementById('signup-confirm').value;
+    if (!email || !pin) { showAuthError("Enter your work email and choose a PIN."); return; }
+    if (pin.length < 6) { showAuthError("PIN must be at least 6 characters."); return; }
+    if (pin !== confirm) { showAuthError("PINs do not match — please re-enter both."); return; }
+    const submitBtn = signupForm.querySelector('.login-submit-btn');
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="ph ph-circle-notch ph-spin text-base font-bold"></i><span>Creating account…</span>';
+    }
+    handleLogin(async () => {
+        await createUserWithEmailAndPassword(auth, email, pin);
+        // Success: onAuthStateChanged takes over (first login -> onboarding form).
+    }).finally(() => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="ph ph-user-plus text-base font-bold"></i><span>Create Staff Account</span>';
+        }
+    });
 });
 
 // Logout
@@ -207,7 +265,7 @@ const BUILTIN_ROLES = {
     manager:      { label: "Manager",       home: "dashboard", nav: ["dashboard","calendar","tapechart","finance","housekeeping","guests","settings","profile"], is_admin: true },
     finance:      { label: "Finance",       home: "finance",   nav: ["dashboard","finance","guests","profile"], is_admin: false },
     frontdesk:    { label: "Front Desk",    home: "dashboard", nav: ["dashboard","calendar","tapechart","housekeeping","guests","profile"], is_admin: false },
-    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","profile"], is_admin: false }
+    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","calendar","tapechart","profile"], is_admin: false }
 };
 window.KGOSI_BUILTIN_ROLES = BUILTIN_ROLES;
 
