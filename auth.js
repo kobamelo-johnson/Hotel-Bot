@@ -7,7 +7,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/fireba
 import {
     getAuth, GoogleAuthProvider, OAuthProvider,
     signInWithPopup, signInWithEmailAndPassword,
-    onAuthStateChanged, signOut
+    onAuthStateChanged, signOut, updateProfile
 } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 import {
     getFirestore, doc, getDoc, setDoc, serverTimestamp
@@ -113,25 +113,20 @@ onAuthStateChanged(auth, async (user) => {
     if (!user) {
         currentUserRole = null;
         appShell.style.display = 'none';
+        if (onboardingScreen) onboardingScreen.classList.add('hidden');
         loginScreen.classList.remove('hidden');
         requestAnimationFrame(() => { loginScreen.style.opacity = '1'; loginScreen.style.pointerEvents = ''; });
         clearAuthFeedback();
         return;
     }
 
-    // 1) Ensure a staff profile exists (first login → role 'pending' = awaiting manager approval)
+    // 1) First login → onboarding form (name, surname, position, photo).
+    //    After submit the doc exists with role "pending" = awaiting manager approval.
     const userRef = doc(db, "users", user.uid);
     const snap = await getDoc(userRef);
     if (!snap.exists()) {
-        await setDoc(userRef, {
-            email: user.email || null,
-            name: (user.displayName || (user.email || "Staff").split('@')[0]),
-            photo: user.photoURL || null,
-            role: "pending",            // upgrade in the users collection when you approve a staff member
-            createdAt: serverTimestamp(),
-            lastLoginAt: serverTimestamp()
-        });
-        currentUserRole = "pending";
+        showOnboarding(user);
+        return;
     } else {
         currentUserRole = snap.data().role || "pending";
         await setDoc(userRef, { lastLoginAt: serverTimestamp() }, { merge: true }); // needs rules: see firestore.rules
@@ -145,14 +140,27 @@ onAuthStateChanged(auth, async (user) => {
         return;
     }
 
-    // 3) Approved → enter the app
+    // 3) Approved → enter the app (role resolved from built-ins or custom `roles` doc)
     clearAuthFeedback();
-    const displayName = snap.exists() ? (snap.data().name || user.displayName || user.email) : user.email;
+    const roleInfo = await resolveRole(currentUserRole);
+    currentRoleHome = roleInfo.home || "dashboard";
+    const profile = snap.data();
+    const displayName = profile.name || user.displayName || user.email;
     document.getElementById('current-user-display').innerText = displayName;
     const initialsEl = document.querySelector('.staff-avatar');
-    if (initialsEl) initialsEl.innerText = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
+    if (initialsEl) {
+        if (profile.photo) {
+            initialsEl.innerHTML = `<img src="${profile.photo}" alt="">`;
+        } else {
+            initialsEl.innerText = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
+        }
+    }
+    if (profile.position) {
+        const stationEl = document.querySelector('.staff-name p:last-child');
+        if (stationEl) stationEl.innerText = profile.position;
+    }
 
-    applyRoleVisibility(currentUserRole);
+    applyRoleVisibility(roleInfo.nav || ROLE_NAV[currentUserRole] || ROLE_NAV.frontdesk);
 
     loginScreen.style.transition = 'opacity 0.5s ease';
     loginScreen.style.opacity = '0';
@@ -166,21 +174,150 @@ onAuthStateChanged(auth, async (user) => {
     }, 500);
 
     // Let app.js react if it needs the role
-    window.dispatchEvent(new CustomEvent('kgosi:auth-ready', { detail: { uid: user.uid, role: currentUserRole } }));
+    window.__kgosiAuthReady = { uid: user.uid, role: currentUserRole, home: currentRoleHome };
+    window.dispatchEvent(new CustomEvent('kgosi:auth-ready', { detail: window.__kgosiAuthReady }));
 });
 
-// ---- Cosmetic role masking of the sidebar (real enforcement is the firestore.rules!
-// ---- housekeeping: housekeeping only · frontdesk: everything except settings · admin/manager: all)
-const ROLE_NAV = {
-    admin:       ["dashboard","calendar","tapechart","finance","housekeeping","guests","settings"],
-    manager:     ["dashboard","calendar","tapechart","finance","housekeeping","guests","settings"],
-    frontdesk:   ["dashboard","calendar","tapechart","housekeeping","guests"],
-    housekeeping:["dashboard","housekeeping"]
+// ---- Industry-standard hotel positions → default access role ----
+// The job carries the role underneath (OPERA/Mews/Cloudbeds model).
+const POSITIONS = [
+    { label: "General Manager", role: "admin" },
+    { label: "Financial Manager", role: "admin" },
+    { label: "Financial Controller / Accountant", role: "finance" },
+    { label: "Duty Manager", role: "manager" },
+    { label: "Front Office Manager", role: "manager" },
+    { label: "Front Desk Agent", role: "frontdesk" },
+    { label: "Reservations Agent", role: "frontdesk" },
+    { label: "Night Auditor", role: "finance" },
+    { label: "Revenue Manager", role: "finance" },
+    { label: "Housekeeping Manager", role: "housekeeping" },
+    { label: "Housekeeper / Room Attendant", role: "housekeeping" },
+    { label: "Maintenance / Engineering", role: "housekeeping" },
+    { label: "F&B Manager", role: "frontdesk" },
+    { label: "Sales & Marketing", role: "frontdesk" },
+    { label: "Security", role: "frontdesk" },
+    { label: "Other", role: "frontdesk" }
+];
+window.KGOSI_POSITIONS = POSITIONS;
+
+// ---- Built-in roles. Custom roles live in the `roles` collection and
+// ---- override these by id (label, home, nav, is_admin).
+const BUILTIN_ROLES = {
+    admin:        { label: "Administrator", home: "dashboard", nav: ["dashboard","calendar","tapechart","finance","housekeeping","guests","settings","profile"], is_admin: true },
+    manager:      { label: "Manager",       home: "dashboard", nav: ["dashboard","calendar","tapechart","finance","housekeeping","guests","settings","profile"], is_admin: true },
+    finance:      { label: "Finance",       home: "finance",   nav: ["dashboard","finance","guests","profile"], is_admin: false },
+    frontdesk:    { label: "Front Desk",    home: "dashboard", nav: ["dashboard","calendar","tapechart","housekeeping","guests","profile"], is_admin: false },
+    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","profile"], is_admin: false }
 };
-function applyRoleVisibility(role) {
-    const allowed = ROLE_NAV[role] || ROLE_NAV.frontdesk;
+window.KGOSI_BUILTIN_ROLES = BUILTIN_ROLES;
+
+const ROLE_NAV = {
+    admin:        BUILTIN_ROLES.admin.nav,
+    manager:      BUILTIN_ROLES.manager.nav,
+    finance:      BUILTIN_ROLES.finance.nav,
+    frontdesk:    BUILTIN_ROLES.frontdesk.nav,
+    housekeeping: BUILTIN_ROLES.housekeeping.nav
+};
+
+let currentRoleHome = "dashboard";
+export function getRoleHome() { return currentRoleHome; }
+
+async function resolveRole(roleId) {
+    if (BUILTIN_ROLES[roleId]) return { id: roleId, ...BUILTIN_ROLES[roleId] };
+    try {
+        const snap = await getDoc(doc(db, "roles", roleId));
+        if (snap.exists()) return { id: roleId, ...snap.data() };
+    } catch (e) { /* roles collection not deployed yet */ }
+    return { id: "frontdesk", ...BUILTIN_ROLES.frontdesk };
+}
+
+function applyRoleVisibility(allowed) {
     document.querySelectorAll('.nav-btn').forEach(btn => {
         const view = btn.getAttribute('data-view');
         btn.classList.toggle('hidden', !allowed.includes(view));
     });
 }
+
+// ---- First-login onboarding: collect name, surname, position, photo ----
+const onboardingScreen = document.getElementById('onboarding-screen');
+const onboardingForm = document.getElementById('onboarding-form');
+let pendingOnboardingUser = null;
+let onboardingPhotoData = null;
+
+function fillPositionSelect(selectEl) {
+    if (!selectEl) return;
+    selectEl.innerHTML = POSITIONS.map(p => `<option value="${p.label}" data-role="${p.role}">${p.label}</option>`).join('');
+}
+
+function showOnboarding(user) {
+    pendingOnboardingUser = user;
+    onboardingPhotoData = null;
+    loginScreen.classList.add('hidden');
+    if (onboardingScreen) onboardingScreen.classList.remove('hidden');
+    const emailEl = document.getElementById('ob-email');
+    if (emailEl) emailEl.value = user.email || '';
+    fillPositionSelect(document.getElementById('ob-position'));
+    document.getElementById('onboarding-done')?.classList.add('hidden');
+    const preview = document.getElementById('ob-photo-preview');
+    if (preview) { preview.classList.add('hidden'); preview.src = ''; }
+}
+
+function resizeImageToDataURL(file, maxSize, cb) {
+    const reader = new FileReader();
+    reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            cb(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+document.getElementById('ob-photo')?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    resizeImageToDataURL(file, 160, (dataUrl) => {
+        onboardingPhotoData = dataUrl;
+        const preview = document.getElementById('ob-photo-preview');
+        if (preview) { preview.src = dataUrl; preview.classList.remove('hidden'); }
+    });
+});
+
+onboardingForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!pendingOnboardingUser) return;
+    const firstName = document.getElementById('ob-firstname').value.trim();
+    const surname = document.getElementById('ob-surname').value.trim();
+    const position = document.getElementById('ob-position').value;
+    const phone = document.getElementById('ob-phone').value.trim();
+    const positionRole = POSITIONS.find(p => p.label === position)?.role || 'frontdesk';
+    const fullName = `${firstName} ${surname}`.trim();
+    try {
+        await setDoc(doc(db, "users", pendingOnboardingUser.uid), {
+            email: pendingOnboardingUser.email || null,
+            first_name: firstName,
+            surname: surname,
+            name: fullName,
+            position: position,
+            phone: phone || null,
+            photo: onboardingPhotoData || pendingOnboardingUser.photoURL || null,
+            role: "pending",
+            default_role: positionRole,
+            createdAt: serverTimestamp(),
+            lastLoginAt: serverTimestamp()
+        });
+        await updateProfile(pendingOnboardingUser, { displayName: fullName, photoURL: onboardingPhotoData || pendingOnboardingUser.photoURL || null });
+        document.getElementById('onboarding-done')?.classList.remove('hidden');
+        onboardingForm.classList.add('hidden');
+    } catch (err) {
+        showAuthError(err?.message || "Could not save your profile. Please try again.");
+    }
+});
+
+document.getElementById('onboarding-back-btn')?.addEventListener('click', () => signOut(auth));

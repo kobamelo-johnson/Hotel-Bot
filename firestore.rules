@@ -53,6 +53,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // CUSTOM ROLES: created by admins in Settings → Team & Roles.
+    // Doc fields: label, home (landing view), nav (array of view keys), is_admin.
+    match /roles/{roleId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
     // Future collections (rates, folios) — wire them here as you add them.
 
     // Default deny everything else.

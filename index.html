@@ -138,6 +138,63 @@
         </div>
     </div>
 
+    <div id="onboarding-screen" class="fixed inset-0 z-50 hidden overflow-y-auto" style="background: radial-gradient(ellipse at 50% 110%, rgba(180,130,20,0.12) 0%, #060B14 55%);">
+        <div class="min-h-full flex items-center justify-center p-4">
+            <div class="login-card relative w-full max-w-[440px] p-8 sm:p-10 text-center my-auto">
+                <div class="flex flex-col items-center mb-6">
+                    <div class="logo-ring w-[72px] h-[72px] flex items-center justify-center mb-4">
+                        <img src="./kgosi.png" alt="Kgosi Sands Logo" class="max-h-full max-w-full object-contain" style="filter: drop-shadow(0 0 8px rgba(212,175,55,0.5));">
+                    </div>
+                    <h2 class="font-serif text-xl font-bold tracking-[0.16em] text-white uppercase leading-none mb-2">Welcome to Kgosi Sands</h2>
+                    <div class="mt-1 h-px w-16" style="background: linear-gradient(90deg, transparent, rgba(212,175,55,0.6), transparent);"></div>
+                    <p class="mt-3 text-[11px] font-medium" style="color: rgba(169,182,204,0.9);">Tell us about yourself — a manager will approve your access.</p>
+                </div>
+
+                <form id="onboarding-form" class="space-y-4 text-left">
+                    <div class="form-group">
+                        <label class="form-label" for="ob-email">Work Email</label>
+                        <input type="email" id="ob-email" disabled class="form-input">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="form-group mb-0">
+                            <label class="form-label" for="ob-firstname">First Name</label>
+                            <input type="text" id="ob-firstname" required autocomplete="given-name" class="form-input" placeholder="Masego">
+                        </div>
+                        <div class="form-group mb-0">
+                            <label class="form-label" for="ob-surname">Surname</label>
+                            <input type="text" id="ob-surname" required autocomplete="family-name" class="form-input" placeholder="Ditshupo">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="ob-position">Position / Job Title</label>
+                        <select id="ob-position" required class="form-select"></select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="ob-phone">Phone / WhatsApp</label>
+                        <input type="tel" id="ob-phone" autocomplete="tel" class="form-input" placeholder="+267 7x xxx xxx">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="ob-photo">Profile Photo (optional)</label>
+                        <div class="flex items-center gap-3">
+                            <img id="ob-photo-preview" src="" alt="" class="hidden w-12 h-12 rounded-full object-cover border" style="border-color: rgba(212,175,55,0.4);">
+                            <input type="file" id="ob-photo" accept="image/*" class="form-input" style="padding: 8px 10px;">
+                        </div>
+                    </div>
+                    <button type="submit" class="login-submit-btn mt-2 flex items-center justify-center gap-2 w-full">
+                        <i class="ph ph-user-plus text-base font-bold" aria-hidden="true"></i>
+                        <span>Submit Profile for Approval</span>
+                    </button>
+                </form>
+
+                <div id="onboarding-done" class="hidden mt-5 text-left px-3.5 py-3 rounded-lg" style="background: rgba(212,175,55,0.07); border: 1px solid rgba(212,175,55,0.25);">
+                    <p class="text-[11px] font-bold" style="color: var(--gold-300);"><i class="ph ph-hourglass" aria-hidden="true"></i> Profile submitted — awaiting approval</p>
+                    <p class="text-[10.5px] mt-1" style="color: rgba(169,182,204,0.9);">A manager will assign your role in Settings → Team &amp; Roles. You can sign in again once approved.</p>
+                    <button type="button" id="onboarding-back-btn" class="btn-secondary text-[11px] mt-3 w-full justify-center">Back to sign in</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div id="app-shell" class="flex h-screen w-screen overflow-hidden" style="display: none;">
 
         <aside aria-label="Primary navigation">
@@ -189,6 +246,10 @@
                         <i class="ph ph-sliders nav-icon" aria-hidden="true"></i>
                         <span>System Configurations</span>
                     </button>
+                    <button id="nav-profile" class="nav-btn" data-view="profile">
+                        <i class="ph ph-user-circle nav-icon" aria-hidden="true"></i>
+                        <span>My Profile</span>
+                    </button>
                 </nav>
 
                 <div class="sidebar-footer">
@@ -200,13 +261,13 @@
                         </div>
                     </div>
                     <div class="staff-profile">
-                        <div class="flex items-center gap-2.5">
+                        <button type="button" id="staff-profile-btn" class="flex items-center gap-2.5 bg-transparent border-none cursor-pointer p-0" style="font-family: inherit;" aria-label="Open my profile" title="Open my profile">
                             <div class="staff-avatar">FD</div>
                             <div class="staff-name text-left">
                                 <p class="text-[12px] font-semibold mb-0" id="current-user-display" style="color: #EEF2F8; margin:0;">Front Desk 01</p>
                                 <p class="text-[10px]" style="color: rgba(169,182,204,0.6); margin:2px 0 0;">Gaborone Station</p>
                             </div>
-                        </div>
+                        </button>
                         <button id="logout-btn" title="Logout" aria-label="Log out" class="logout-btn">
                             <i class="ph ph-sign-out" aria-hidden="true"></i>
                         </button>
@@ -716,6 +777,63 @@
                             </div>
                         </div>
                     </div>
+                    <div class="card md:col-span-2" id="team-roles-card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-users-three" style="color: var(--gold-400);" aria-hidden="true"></i>
+                                Team &amp; Roles <span class="chip chip-gold text-[9px]">Admin only</span>
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-5">
+                            <div class="table-scroll" style="max-height: 300px;">
+                                <table class="data-table w-full">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-left">Staff Member</th>
+                                            <th class="text-left">Position</th>
+                                            <th class="text-left">Role</th>
+                                            <th class="text-left">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="staff-table-body"></tbody>
+                                </table>
+                            </div>
+                            <div class="p-4 rounded-xl" style="background: var(--inset-bg); border: 1px solid var(--border-card);">
+                                <p class="text-[10px] font-bold uppercase tracking-[0.12em] mb-3" style="color: var(--text-muted);">Create custom role</p>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="new-role-label">Role Label</label>
+                                        <input type="text" id="new-role-label" class="form-input" placeholder="e.g. Night Auditor">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="new-role-home">Landing Page</label>
+                                        <select id="new-role-home" class="form-select">
+                                            <option value="dashboard">Executive Dashboard</option>
+                                            <option value="calendar">Interactive Calendar</option>
+                                            <option value="tapechart">Tape Chart</option>
+                                            <option value="finance">Revenue &amp; Finances</option>
+                                            <option value="housekeeping">Housekeeping Matrix</option>
+                                            <option value="guests">Guest CRM</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="new-role-admin">Admin rights</label>
+                                        <select id="new-role-admin" class="form-select">
+                                            <option value="no">No — regular role</option>
+                                            <option value="yes">Yes — can manage team &amp; settings</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-group mt-3 mb-2">
+                                    <span class="form-label">Visible pages</span>
+                                    <div id="new-role-nav" class="flex flex-wrap gap-2 text-[11px]" style="color: var(--text-secondary);"></div>
+                                </div>
+                                <button type="button" id="create-role-btn" class="btn-primary text-[11.5px]">
+                                    <i class="ph ph-plus" aria-hidden="true"></i> Create Role
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="card md:col-span-2">
                         <div class="card-header">
                             <h3 class="card-title flex items-center gap-2">
@@ -737,6 +855,98 @@
                             <button type="button" id="migrate-data-model-btn" class="btn-primary w-full justify-center" disabled>
                                 <i class="ph ph-split-vertical" aria-hidden="true"></i> Run Migration
                             </button>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <main id="view-profile" class="view-panel flex-1 space-y-6 custom-scroll hidden">
+                <div class="view-header">
+                    <div class="view-title">
+                        <h2>My Profile</h2>
+                        <p>Your staff details, position, photo and sign-in security — synced live with Firebase</p>
+                        <div class="view-title-accent"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title">Identity</h3></div>
+                        <div class="card-body flex flex-col items-center text-center">
+                            <div id="profile-photo-wrap" class="w-24 h-24 rounded-full flex items-center justify-center mb-4 overflow-hidden" style="background: linear-gradient(135deg, rgba(212,175,55,0.28), rgba(212,175,55,0.1)); border: 1px solid rgba(212,175,55,0.4);">
+                                <img id="profile-photo-img" src="" alt="Profile photo" class="hidden w-full h-full object-cover">
+                                <span id="profile-initials" class="text-2xl font-extrabold" style="color: var(--gold-300);">—</span>
+                            </div>
+                            <label class="btn-secondary text-[11px] cursor-pointer" for="profile-photo-input">
+                                <i class="ph ph-camera" aria-hidden="true"></i> Change photo
+                                <input type="file" id="profile-photo-input" accept="image/*" class="hidden">
+                            </label>
+                            <p class="text-[10.5px] mt-3" style="color: var(--text-muted);">Stored as a small optimized image in your staff profile.</p>
+                        </div>
+                    </div>
+                    <div class="card lg:col-span-2">
+                        <div class="card-header"><h3 class="card-title">Personal Details</h3></div>
+                        <div class="card-body">
+                            <form id="profile-form" class="space-y-4">
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="profile-firstname">First Name</label>
+                                        <input type="text" id="profile-firstname" required class="form-input">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="profile-surname">Surname</label>
+                                        <input type="text" id="profile-surname" required class="form-input">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="profile-email">Email (sign-in)</label>
+                                        <input type="email" id="profile-email" disabled class="form-input">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="profile-position">Position / Job Title</label>
+                                        <select id="profile-position" class="form-select"></select>
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label" for="profile-phone">Phone / WhatsApp</label>
+                                        <input type="tel" id="profile-phone" class="form-input">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div class="form-group mb-0">
+                                        <label class="form-label">Role</label>
+                                        <input type="text" id="profile-role" disabled class="form-input">
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="form-label">Staff Status</label>
+                                        <input type="text" id="profile-status" disabled class="form-input">
+                                    </div>
+                                </div>
+                                <div class="flex justify-end">
+                                    <button type="submit" class="btn-primary text-[12px]">
+                                        <i class="ph ph-floppy-disk" aria-hidden="true"></i> Save Changes
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="card lg:col-span-3" id="profile-password-card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2"><i class="ph ph-lock-key" style="color: var(--gold-400);" aria-hidden="true"></i> Change Access PIN</h3>
+                        </div>
+                        <div class="card-body">
+                            <form id="password-form" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                                <div class="form-group mb-0">
+                                    <label class="form-label" for="pw-current">Current PIN</label>
+                                    <input type="password" id="pw-current" required autocomplete="current-password" class="form-input">
+                                </div>
+                                <div class="form-group mb-0">
+                                    <label class="form-label" for="pw-new">New PIN</label>
+                                    <input type="password" id="pw-new" required minlength="6" autocomplete="new-password" class="form-input">
+                                </div>
+                                <button type="submit" class="btn-secondary text-[12px] justify-center">
+                                    <i class="ph ph-key" aria-hidden="true"></i> Update PIN
+                                </button>
+                            </form>
+                            <p id="profile-password-note" class="hidden text-[11px] mt-3" style="color: var(--text-muted);">You signed in with Google/Microsoft, so your password is managed there — no PIN to change here.</p>
                         </div>
                     </div>
                 </div>

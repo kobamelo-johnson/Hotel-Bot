@@ -67,12 +67,20 @@ Invariants:
 
 - Login: Google (Gmail), Microsoft (Outlook/M365) popups, or staff
   email+PIN (Email/Password provider).
-- New signups land in `users` with role "pending" and are signed out with
-  an awaiting-approval banner. First admin bootstraps their own `users` doc
-  via the Firebase console (console edits bypass rules).
-- Sidebar nav is masked per role (cosmetic only; real enforcement is rules):
-  admin/manager see all, frontdesk all except settings, housekeeping only
-  dashboard + housekeeping.
+- First login (no `users` doc yet) → onboarding screen: first name, surname,
+  position (industry-standard job list, each mapped to a default role),
+  phone, optional photo. Saved with role "pending"; the user is then signed
+  out with an awaiting-approval banner. First admin bootstraps their own
+  `users` doc via the Firebase console (console edits bypass rules).
+- Roles: built-ins `admin`, `manager`, `finance` (lands on Finance),
+  `frontdesk`, `housekeeping` — each with `home` (landing view) and `nav`
+  (visible pages). Admins create custom roles in Settings → Team & Roles,
+  stored in the `roles` collection (`label`, `home`, `nav`, `is_admin`).
+  Admins approve/change staff roles in the same card (role dropdown per user).
+- Every user has a My Profile view: edit name/surname/position/phone/photo
+  (synced to `users` + Firebase Auth profile), and change their PIN if they
+  use email+password (reauth + updatePassword).
+- Sidebar nav is masked per role (cosmetic only; real enforcement is rules).
 
 ## Firestore rules (firestore.rules)
 
@@ -123,6 +131,10 @@ Invariants:
 
 ## Changelog
 
+- v1.4 (02 Dec 2026): first-login onboarding (name/surname/position/photo),
+  job-driven roles + custom roles (`roles` collection) with role-based
+  landing pages, admin staff management in Settings, editable My Profile
+  with photo + PIN change, login screen scroll fix at 100% zoom.
 - v1.3 (02 Dec 2026): live room status (`room_status` collection) synced with
   reservations — checkout auto-marks a room unattended, cleaning workflow
   unattended → in_progress → complete, walk-in/bot booking blocked on

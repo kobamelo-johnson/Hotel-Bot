@@ -6,7 +6,10 @@ import {
     setDoc
 } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
 
-import { app, db, getUserRole } from "./auth.js";
+import { app, db, auth, getUserRole, getCurrentUser } from "./auth.js";
+import {
+    updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider
+} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-auth.js";
 
 let guestProfiles = [];
 let allReservations = [];
@@ -79,7 +82,8 @@ const navButtons = {
     finance: document.getElementById('nav-finance'),
     housekeeping: document.getElementById('nav-housekeeping'),
     guests: document.getElementById('nav-guests'),
-    settings: document.getElementById('nav-settings')
+    settings: document.getElementById('nav-settings'),
+    profile: document.getElementById('nav-profile')
 };
 
 const viewPanels = {
@@ -89,7 +93,8 @@ const viewPanels = {
     finance: document.getElementById('view-finance'),
     housekeeping: document.getElementById('view-housekeeping'),
     guests: document.getElementById('view-guests'),
-    settings: document.getElementById('view-settings')
+    settings: document.getElementById('view-settings'),
+    profile: document.getElementById('view-profile')
 };
 
 function showModal(modalEl) {
@@ -119,6 +124,8 @@ window.switchTab = function(key) {
     if (key === 'finance') renderFinances();
     if (key === 'housekeeping') renderHousekeeping();
     if (key === 'guests') renderGuestCRM();
+    if (key === 'profile') renderProfile();
+    if (key === 'settings') renderStaff();
 };
 
 Object.keys(navButtons).forEach(key => {
@@ -185,6 +192,240 @@ function renderTableSkeleton(rowCount = 6) {
 }
 
 renderTableSkeleton();
+
+let customRoles = [];
+let staffUsers = [];
+let myProfile = null;
+let myProfileUid = null;
+let pendingProfilePhoto = null;
+
+const ALL_VIEWS = [
+    ["dashboard", "Dashboard"], ["calendar", "Calendar"], ["tapechart", "Tape Chart"],
+    ["finance", "Finance"], ["housekeeping", "Housekeeping"], ["guests", "Guest CRM"],
+    ["settings", "Settings"], ["profile", "My Profile"]
+];
+
+const BUILTIN_ROLES = window.KGOSI_BUILTIN_ROLES || {
+    admin:        { label: "Administrator", home: "dashboard", nav: ALL_VIEWS.map(v => v[0]), is_admin: true },
+    manager:      { label: "Manager",       home: "dashboard", nav: ALL_VIEWS.map(v => v[0]), is_admin: true },
+    finance:      { label: "Finance",       home: "finance",   nav: ["dashboard","finance","guests","profile"], is_admin: false },
+    frontdesk:    { label: "Front Desk",    home: "dashboard", nav: ["dashboard","calendar","tapechart","housekeeping","guests","profile"], is_admin: false },
+    housekeeping: { label: "Housekeeping",  home: "housekeeping", nav: ["dashboard","housekeeping","profile"], is_admin: false }
+};
+const POSITIONS = window.KGOSI_POSITIONS || [
+    { label: "General Manager", role: "admin" }, { label: "Financial Manager", role: "admin" },
+    { label: "Duty Manager", role: "manager" }, { label: "Front Desk Agent", role: "frontdesk" },
+    { label: "Housekeeping Manager", role: "housekeeping" }, { label: "Housekeeper / Room Attendant", role: "housekeeping" },
+    { label: "Other", role: "frontdesk" }
+];
+
+function allRoleOptions() {
+    const builtins = Object.entries(BUILTIN_ROLES).map(([id, r]) => ({ id, label: `${r.label} (built-in)` }));
+    const customs = customRoles.map(r => ({ id: r.id, label: r.label || r.id }));
+    return [{ id: "pending", label: "Pending approval" }, ...builtins, ...customs];
+}
+
+function roleLabel(roleId) {
+    const b = BUILTIN_ROLES[roleId];
+    if (b) return b.label;
+    const c = customRoles.find(r => r.id === roleId);
+    return c ? (c.label || c.id) : roleId;
+}
+
+onSnapshot(collection(db, "roles"), (snapshot) => {
+    customRoles = [];
+    snapshot.forEach(d => customRoles.push({ id: d.id, ...d.data() }));
+    renderStaff();
+    renderProfile();
+}, () => {});
+
+onSnapshot(collection(db, "users"), (snapshot) => {
+    staffUsers = [];
+    snapshot.forEach(d => staffUsers.push({ id: d.id, ...d.data() }));
+    renderStaff();
+}, () => {});
+
+function handleAuthReady(detail) {
+    myProfileUid = detail?.uid || null;
+    const home = detail?.home || 'dashboard';
+    if (navButtons[home]) switchTab(home);
+    if (myProfileUid) {
+        onSnapshot(doc(db, "users", myProfileUid), (snap) => {
+            if (snap.exists()) { myProfile = snap.data(); renderProfile(); }
+        }, () => {});
+    }
+}
+window.addEventListener('kgosi:auth-ready', (e) => handleAuthReady(e.detail));
+if (window.__kgosiAuthReady) handleAuthReady(window.__kgosiAuthReady);
+
+function renderStaff() {
+    const body = document.getElementById('staff-table-body');
+    if (!body) return;
+    const role = getUserRole();
+    const canManage = role === 'admin' || role === 'manager';
+    if (!canManage) {
+        body.innerHTML = emptyRowHTML('ph-lock-key', 'Admin only', 'Only administrators and managers can manage staff roles.', 4);
+        return;
+    }
+    if (staffUsers.length === 0) {
+        body.innerHTML = emptyRowHTML('ph-users', 'No staff yet', 'New sign-ins appear here for approval.', 4);
+        return;
+    }
+    const options = allRoleOptions().map(o => `<option value="${o.id}">${o.label}</option>`).join('');
+    body.innerHTML = staffUsers.map(u => {
+        const name = u.name || [u.first_name, u.surname].filter(Boolean).join(' ') || u.email || 'Staff';
+        const statusChip = u.role === 'pending'
+            ? '<span class="chip chip-amber">Pending</span>'
+            : `<span class="chip chip-emerald">Active</span>`;
+        const roleSelect = `<select class="form-select staff-role-select text-[11px]" data-user="${u.id}" aria-label="Role for ${name}">${options.replace(`value="${u.role || 'pending'}"`, `value="${u.role || 'pending'}" selected`)}</select>`;
+        return `<tr>
+            <td><div class="cell-strong">${name}</div><div class="cell-muted">${u.email || ''}</div></td>
+            <td class="cell-sub">${u.position || '—'}</td>
+            <td>${roleSelect}</td>
+            <td>${statusChip}</td>
+        </tr>`;
+    }).join('');
+    body.querySelectorAll('.staff-role-select').forEach(sel => {
+        sel.addEventListener('change', async () => {
+            const newRole = sel.value;
+            try {
+                await updateDoc(doc(db, "users", sel.dataset.user), { role: newRole });
+                showToastNotification(`Role updated to ${roleLabel(newRole)}.`, 'success');
+            } catch (e) {
+                showToastNotification('Could not update role — check Firestore rules.', 'error');
+            }
+        });
+    });
+}
+
+function initRolePicker() {
+    const wrap = document.getElementById('new-role-nav');
+    if (!wrap) return;
+    wrap.innerHTML = ALL_VIEWS.map(([key, label]) =>
+        `<label class="role-nav-pick"><input type="checkbox" value="${key}" ${key === 'dashboard' || key === 'profile' ? 'checked' : ''}> ${label}</label>`
+    ).join('');
+}
+initRolePicker();
+
+document.getElementById('create-role-btn')?.addEventListener('click', async () => {
+    const label = document.getElementById('new-role-label').value.trim();
+    const home = document.getElementById('new-role-home').value;
+    const isAdmin = document.getElementById('new-role-admin').value === 'yes';
+    const nav = Array.from(document.querySelectorAll('#new-role-nav input:checked')).map(i => i.value);
+    if (!label) return showToastNotification('Give the role a label first.', 'error');
+    if (nav.length === 0) return showToastNotification('Select at least one visible page.', 'error');
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `role-${Date.now()}`;
+    try {
+        await setDoc(doc(db, "roles", slug), { label, home, nav, is_admin: isAdmin, created_at: new Date().toISOString() });
+        document.getElementById('new-role-label').value = '';
+        showToastNotification(`Role "${label}" created — assign it to staff above.`, 'success');
+    } catch (e) {
+        showToastNotification('Could not create role — only admins can write roles (deploy rules).', 'error');
+    }
+});
+
+function fillPositions(selectEl, selected) {
+    const positions = POSITIONS;
+    selectEl.innerHTML = positions.map(p => `<option value="${p.label}" ${p.label === selected ? 'selected' : ''}>${p.label}</option>`).join('');
+}
+
+function renderProfile() {
+    if (!myProfile) return;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    setVal('profile-firstname', myProfile.first_name);
+    setVal('profile-surname', myProfile.surname);
+    setVal('profile-email', myProfile.email);
+    setVal('profile-phone', myProfile.phone);
+    setVal('profile-role', roleLabel(myProfile.role));
+    setVal('profile-status', myProfile.role === 'pending' ? 'Awaiting approval' : 'Active');
+    fillPositions(document.getElementById('profile-position'), myProfile.position);
+    const img = document.getElementById('profile-photo-img');
+    const initials = document.getElementById('profile-initials');
+    const photo = pendingProfilePhoto || myProfile.photo;
+    if (img && initials) {
+        if (photo) { img.src = photo; img.classList.remove('hidden'); initials.classList.add('hidden'); }
+        else { img.classList.add('hidden'); initials.classList.remove('hidden'); initials.innerText = (myProfile.name || '?').split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase(); }
+    }
+    const hasPassword = (auth.currentUser?.providerData || []).some(p => p.providerId === 'password');
+    const pwCard = document.getElementById('profile-password-card');
+    const pwNote = document.getElementById('profile-password-note');
+    if (pwCard && pwNote) {
+        if (hasPassword) { pwCard.classList.remove('hidden'); pwNote.classList.add('hidden'); }
+        else { pwCard.classList.add('hidden'); pwNote.classList.remove('hidden'); }
+    }
+}
+
+function resizeProfilePhoto(file, cb) {
+    const reader = new FileReader();
+    reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+            const scale = Math.min(1, 160 / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            cb(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+document.getElementById('profile-photo-input')?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    resizeProfilePhoto(file, (dataUrl) => {
+        pendingProfilePhoto = dataUrl;
+        renderProfile();
+    });
+});
+
+document.getElementById('profile-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!myProfileUid) return;
+    const firstName = document.getElementById('profile-firstname').value.trim();
+    const surname = document.getElementById('profile-surname').value.trim();
+    const position = document.getElementById('profile-position').value;
+    const phone = document.getElementById('profile-phone').value.trim();
+    const fullName = `${firstName} ${surname}`.trim();
+    const photo = pendingProfilePhoto || myProfile?.photo || null;
+    try {
+        await setDoc(doc(db, "users", myProfileUid), {
+            first_name: firstName, surname, name: fullName, position, phone, photo
+        }, { merge: true });
+        if (auth.currentUser) await updateProfile(auth.currentUser, { displayName: fullName, photoURL: photo });
+        pendingProfilePhoto = null;
+        const nameEl = document.getElementById('current-user-display');
+        if (nameEl) nameEl.innerText = fullName;
+        const avatar = document.querySelector('.staff-avatar');
+        if (avatar) avatar.innerHTML = photo ? `<img src="${photo}" alt="">` : fullName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
+        showToastNotification('Profile saved — synced to Firebase.', 'success');
+    } catch (err) {
+        showToastNotification(err?.message || 'Could not save profile.', 'error');
+    }
+});
+
+document.getElementById('password-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const user = auth.currentUser;
+    if (!user || !user.email) return;
+    const current = document.getElementById('pw-current').value;
+    const next = document.getElementById('pw-new').value;
+    try {
+        const cred = EmailAuthProvider.credential(user.email, current);
+        await reauthenticateWithCredential(user, cred);
+        await updatePassword(user, next);
+        document.getElementById('pw-current').value = '';
+        document.getElementById('pw-new').value = '';
+        showToastNotification('Access PIN updated.', 'success');
+    } catch (err) {
+        showToastNotification(err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential'
+            ? 'Current PIN is incorrect.' : (err?.message || 'Could not update PIN.'), 'error');
+    }
+});
+
+document.getElementById('staff-profile-btn')?.addEventListener('click', () => switchTab('profile'));
 
 onSnapshot(collection(db, "guests"), (snapshot) => {
     guestProfiles = [];
