@@ -1,0 +1,122 @@
+# AGENTS.md — Kgosi Sands Hotel & Spa PMS (Project Context)
+
+This file is the single source of truth for any coding agent (Vibe Code,
+CLI, VS Code extension) working on this project. Read it before touching code.
+
+## Project
+
+A hotel Property Management System (PMS) for Kgosi Sands Hotel & Spa,
+Gaborone, Botswana. Positioning: WhatsApp-first local PMS for 10-60 room
+independent hotels, guesthouses and safari lodges. Not a head-on OPERA clone;
+the wedge is Botpress WhatsApp booking, MyZaka/Orange Money receipts, Omang
+ID flows, BWP/14% VAT/BWP 10-per-night tourism levy handling, and price.
+
+## Stack
+
+- Static web app: `index.html` + `app.js` + `style.css` + `auth.js`, no build step.
+- Firebase (project id `kgosi-sands-dashboard`): Auth + Firestore, modular
+  web SDK v12.12.1 loaded from gstatic URLs.
+- Tailwind (CDN config), Chart.js, Phosphor icons, Google Fonts.
+- The Firebase web API key in client code is public by design; security =
+  Firestore rules + Auth, never obscurity.
+
+## Files
+
+| File | Role |
+|---|---|
+| `index.html` | App shell + secure login screen (Gmail / Outlook / staff email+PIN). Loads `auth.js` BEFORE `app.js`. Settings view contains the Data Model v2 migration card. |
+| `auth.js` | Owns Firebase config/init, Google + Microsoft OAuth + Email/PIN login, role gate via `users` collection, pending-approval flow, sidebar ROLE_NAV masking, logout. |
+| `app.js` | All app logic. DATA MODEL v2 (see below). |
+| `style.css` | Design system + auth screen additions. |
+| `firestore.rules` | Deploy to the Firebase project. |
+| `kgosi.png` | Logo, referenced as `./kgosi.png`. |
+
+## Data model v2 (current)
+
+Two Firestore collections, joined in memory in `app.js`:
+
+- `guests` = one doc per PERSON. Doc id `ID{omang}`. Fields: full_name,
+  id_type, id_number, whatsapp_number, is_profile: true.
+- `reservations` = one doc per STAY. Doc id = booking reference. Fields:
+  guest_id (points to the guests doc), guest_name (denormalized label),
+  room_number, room_type, check_in_date, check_out_date (both `DD-MM-YYYY`),
+  addons (array), total_price_bwp, payment_method, payment_status
+  ("Complete" = OCR-verified paid; anything else = soft hold),
+  booking_status (Confirmed / Checked-In / Checked-Out), booking_reference,
+  early_checkout_reason, source ("walk-in" / "whatsapp-bot" / "legacy").
+- `users` = staff accounts. Fields: email, name, photo, role
+  (admin / manager / frontdesk / housekeeping / pending), createdAt, lastLoginAt.
+
+Invariants:
+- Walk-ins and the bot ALWAYS write a profile doc + a reservation doc
+  (a returning guest reuses their profile; never overwrite a past stay).
+- Legacy pre-split docs (a `guests` doc that still has `check_in_date`) are
+  split by the Settings migration card into profile + `LEG-` reservation.
+- Any external writer (Botpress webhook) must follow the same two-doc shape
+  or its bookings will not appear in the dashboard.
+
+## Auth & roles
+
+- Login: Google (Gmail), Microsoft (Outlook/M365) popups, or staff
+  email+PIN (Email/Password provider).
+- New signups land in `users` with role "pending" and are signed out with
+  an awaiting-approval banner. First admin bootstraps their own `users` doc
+  via the Firebase console (console edits bypass rules).
+- Sidebar nav is masked per role (cosmetic only; real enforcement is rules):
+  admin/manager see all, frontdesk all except settings, housekeeping only
+  dashboard + housekeeping.
+
+## Firestore rules (firestore.rules)
+
+- `users`: self-signup allowed (role forced pending), only admin changes roles.
+- `guests` + `reservations`: read for any signed-in staff; write for
+  admin/manager/frontdesk; delete admin only.
+- Default deny catch-all LAST. Deploy from console → Firestore → Rules.
+
+## Design system
+
+- Dark luxury theme: near-black #060B14 base, gold #D4AF37 / #C9A227 accents.
+- Fonts: Cinzel (serif headings), Plus Jakarta Sans (UI).
+- Icons: Phosphor. Currency BWP. VAT 14%. Tourism levy BWP 10/night.
+- Payment methods: MyZaka, Orange Money, FNB POS.
+
+## Working rules for this repo
+
+1. Deliver changes as COMPLETE files ready to paste and test. No diffs,
+   no patch snippets, no partial edits.
+2. Keep all existing views working: dashboard, collision/displacement
+   engine, calendar, tape chart, finance (ADR, revenue chart, payment donut,
+   CSV export), housekeeping matrix, guest CRM (stay history + lifetime
+   value), folio/invoice modal, walk-in flow, reassign modal, early checkout.
+3. The collision engine: paid ("Complete") bookings displace unpaid ones
+   on the same room with overlapping dates; displaced stays are flagged.
+4. Tape chart is currently hardcoded to 28 Aug - 06 Sep 2026 (dynamic
+   window is on the roadmap, not yet built).
+5. Housekeeping room statuses are still a static `hotelRooms` constant in
+   app.js (Firestore-backed statuses are on the roadmap, not yet built).
+
+## Roadmap (Phase 1 remaining)
+
+- Housekeeping statuses into Firestore (sync to housekeeper phones).
+- Dynamic tape chart (any date range, drag-to-assign).
+- Staff Management view in Settings (approve `pending` staff without console).
+- Night audit (close-of-day routine, business date rollover).
+- Pilot at one real property.
+
+## Firebase console one-time setup
+
+- Authentication → Sign-in method: enable Google, Microsoft (Entra app
+  registration, redirect URI
+  `https://kgosi-sands-dashboard.firebaseapp.com/__/auth/handler`),
+  Email/Password.
+- Authentication → Settings → Authorized domains: add `127.0.0.1`
+  (VS Code Live Server) and the production domain when deployed.
+- After first login, set own `users` doc role to "admin" in the console.
+
+## Changelog
+
+- v1.2 (22 Nov 2026): guest ↔ reservation split; CRM stay history +
+  lifetime value; Settings migration card; rules for both collections.
+- v1.1 (22 Nov 2026): real Firebase Auth (Gmail/Outlook/PIN), role gate,
+  security rules; fake login removed.
+- v1.0: prototype with fake login and merged guest/stay docs.

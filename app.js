@@ -1,28 +1,26 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { 
-    getFirestore, 
-    collection, 
-    onSnapshot, 
-    doc, 
-    updateDoc, 
-    setDoc 
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import {
+    collection,
+    onSnapshot,
+    doc,
+    updateDoc,
+    setDoc
+} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
+import { app, db, getUserRole } from "./auth.js";
 
-// Your Firebase Config (Kept secure)
-const firebaseConfig = {
-  apiKey: "AIzaSyCUtbxD0RY3URXoGQ6V_XjTHK71nBv1mZE",
-  authDomain: "kgosi-sands-dashboard.firebaseapp.com",
-  projectId: "kgosi-sands-dashboard",
-  storageBucket: "kgosi-sands-dashboard.firebasestorage.app",
-  messagingSenderId: "221536423915",
-  appId: "1:221536423915:web:0e300abdc7689ed4abd3ae"
-};
+// Firebase init, config & authentication now live in auth.js.
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-
-// Application Cache & State Management
+// Application Cache & State Management — DATA MODEL v2
+// Two Firestore collections, joined in memory for rendering:
+//   guests       → one doc per PERSON (profile: name, Omang ID, WhatsApp)
+//   reservations → one doc per STAY (room, dates, payment, status)
+// `allGuests` below is the joined VIEW (reservation + profile) the render
+// layer consumes; its shape matches the legacy merged docs, so every
+// existing view code (dashboard, calendar, tape chart, finance) keeps working.
+let guestProfiles = [];
+let allReservations = [];
 let allGuests = [];
+let profilesLoaded = false;
+let reservationsLoaded = false;
 let activeStatusFilter = 'all';
 let activeDateFilter = { start: null, end: null };
 let isInitialLoad = true;
@@ -49,9 +47,7 @@ const hotelRooms = [
 ];
 
 // DOM Elements - Setup
-const loginScreen = document.getElementById('login-screen');
-const loginForm = document.getElementById('login-form');
-const logoutBtn = document.getElementById('logout-btn');
+// (login-screen, login-form & logout-btn are owned by auth.js now)
 const themeToggleBtn = document.getElementById('theme-toggle-btn');
 const themeIcon = document.getElementById('theme-icon');
 
@@ -137,35 +133,8 @@ Object.keys(navButtons).forEach(key => {
 });
 
 // =========================================================================
-// 2. AUTHENTICATION & THEME
+// 2. THEME (login/logout flow is owned by auth.js)
 // =========================================================================
-loginForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const appShell = document.getElementById('app-shell');
-    loginScreen.style.transition = 'opacity 0.5s ease';
-    loginScreen.style.opacity = '0';
-    loginScreen.style.pointerEvents = 'none';
-    setTimeout(() => {
-        loginScreen.classList.add('hidden');
-        appShell.style.display = 'flex';
-        // small fade-in for app-shell
-        appShell.style.opacity = '0';
-        appShell.style.transition = 'opacity 0.35s ease';
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => { appShell.style.opacity = '1'; });
-        });
-    }, 500);
-});
-
-logoutBtn.addEventListener('click', () => {
-    const appShell = document.getElementById('app-shell');
-    appShell.style.display = 'none';
-    loginScreen.classList.remove('hidden');
-    loginScreen.style.opacity = '0';
-    loginScreen.style.pointerEvents = '';
-    setTimeout(() => { loginScreen.style.opacity = '1'; }, 10);
-});
-
 themeToggleBtn.addEventListener('click', () => {
     const isDark = document.documentElement.classList.toggle('dark');
     themeIcon.className = isDark ? "ph ph-sun text-lg" : "ph ph-moon text-lg";
@@ -209,23 +178,59 @@ function calculateNights(checkInStr, checkOutStr) {
 // =========================================================================
 // 4. REAL-TIME FIRESTORE LISTENER & COLLISION ENGINE
 // =========================================================================
+// --- DATA MODEL v2: two live listeners, one joined view ---
 onSnapshot(collection(db, "guests"), (snapshot) => {
-    const prevCount = allGuests.length;
-    allGuests = [];
-    
+    guestProfiles = [];
     snapshot.forEach((docSnap) => {
-        allGuests.push({ id: docSnap.id, ...docSnap.data() });
+        guestProfiles.push({ id: docSnap.id, ...docSnap.data() });
     });
+    profilesLoaded = true;
+    rebuildJoinedStays();
+});
+
+onSnapshot(collection(db, "reservations"), (snapshot) => {
+    const prevCount = allReservations.length;
+    let latestNewStay = null;
+    allReservations = [];
+    snapshot.forEach((docSnap) => {
+        allReservations.push({ id: docSnap.id, ...docSnap.data() });
+    });
+    if (!isInitialLoad && allReservations.length > prevCount) {
+        latestNewStay = allReservations[allReservations.length - 1];
+    }
+    reservationsLoaded = true;
+    rebuildJoinedStays(latestNewStay);
+});
+
+function rebuildJoinedStays(latestNewStay) {
+    allGuests = allReservations.map(res => {
+        const profile = guestProfiles.find(p => p.id === res.guest_id);
+        return {
+            ...res,
+            full_name: (profile && profile.full_name) || res.guest_name || 'Guest',
+            id_type: (profile && profile.id_type) || res.id_type || 'Omang',
+            id_number: (profile && profile.id_number) || res.id_number || '',
+            whatsapp_number: (profile && profile.whatsapp_number) || res.whatsapp_number || '',
+            guestDocId: res.guest_id || null
+        };
+    });
+
+    // Guard: render nothing until the first snapshot of BOTH collections has arrived.
+    if (!profilesLoaded || !reservationsLoaded) return;
+
     populateExistingGuestOptions();
+    updateMigrationStatus();
 
     evaluateCollisions();
 
-    if (!isInitialLoad && allGuests.length > prevCount) {
-        const latest = allGuests[allGuests.length - 1];
-        if(latest.payment_status === "Complete") {
-            showToastNotification(`👑 New OCR Paid Receipt Verified: ${latest.full_name || 'Guest'} Hard-Locked!`);
-        } else {
-            showToastNotification(`⏳ New Soft Hold: ${latest.full_name || 'Guest'} (Pay at Property)`);
+    if (latestNewStay) {
+        const latest = allGuests.find(g => g.id === latestNewStay.id);
+        if (latest) {
+            if(latest.payment_status === "Complete") {
+                showToastNotification(`👑 New OCR Paid Receipt Verified: ${latest.full_name || 'Guest'} Hard-Locked!`);
+            } else {
+                showToastNotification(`⏳ New Soft Hold: ${latest.full_name || 'Guest'} (Pay at Property)`);
+            }
         }
     }
     isInitialLoad = false;
@@ -242,7 +247,7 @@ onSnapshot(collection(db, "guests"), (snapshot) => {
     if (!viewPanels.tapechart.classList.contains('hidden')) renderTapeChart();
     if (!viewPanels.housekeeping.classList.contains('hidden')) renderHousekeeping();
     if (!viewPanels.guests.classList.contains('hidden')) renderGuestCRM();
-});
+}
 
 function evaluateCollisions() {
     const guaranteedBookings = allGuests.filter(g => g.payment_status === "Complete");
@@ -407,7 +412,7 @@ function renderDashboard(data) {
 function populateExistingGuestOptions() {
     const selector = document.getElementById('walkin-existing');
     if (!selector) return;
-    selector.innerHTML = '<option value="new">Create a new guest</option>' + allGuests
+    selector.innerHTML = '<option value="new">Create a new guest</option>' + guestProfiles
         .slice()
         .sort((first, second) => (first.full_name || '').localeCompare(second.full_name || ''))
         .map(guest => `<option value="${guest.id}">${guest.full_name || 'Guest'} - ${guest.id_number || 'No ID'}</option>`)
@@ -447,7 +452,7 @@ window.downloadPaymentProof = function(guestId) {
 
 window.toggleCheckIn = async function(guestDocId, currentStatus) {
     if (currentStatus === "Confirmed") {
-        await updateDoc(doc(db, "guests", guestDocId), { booking_status: "Checked-In" });
+        await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-In" });
         return;
     }
     if (currentStatus !== "Checked-In") return;
@@ -461,7 +466,7 @@ window.toggleCheckIn = async function(guestDocId, currentStatus) {
         document.getElementById('early-checkout-modal').classList.remove('hidden');
         return;
     }
-    await updateDoc(doc(db, "guests", guestDocId), { booking_status: "Checked-Out" });
+    await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-Out" });
 };
 
 // =========================================================================
@@ -783,24 +788,56 @@ function renderHousekeeping() {
 // 11. GUEST CRM
 // =========================================================================
 function renderGuestCRM() {
-    document.getElementById('crm-guest-cards').innerHTML = allGuests.map(g => `
+    document.getElementById('crm-guest-cards').innerHTML = guestProfiles.map(profile => {
+        // All stays that belong to this person (newest first)
+        const stays = allGuests
+            .filter(stay => stay.guestDocId === profile.id)
+            .sort((a, b) => (parseCustomDate(b.check_in_date) || 0) - (parseCustomDate(a.check_in_date) || 0));
+
+        const currentStay = stays.find(s => s.booking_status === 'Checked-In');
+        const upcomingStay = stays.find(s => s.booking_status === 'Confirmed');
+        const lifetimeSpend = stays.reduce((sum, s) => sum + (Number(s.total_price_bwp) || 0), 0);
+        const lifetimeNights = stays.reduce((sum, s) => sum + calculateNights(s.check_in_date, s.check_out_date), 0);
+
+        const statusChip = currentStay
+            ? '<span class="chip chip-emerald text-[10px] py-2 px-3"><i class="ph ph-door-open"></i> In-House</span>'
+            : upcomingStay
+            ? '<span class="chip chip-gold text-[10px] py-2 px-3"><i class="ph ph-calendar-check"></i> Upcoming</span>'
+            : '<span class="chip text-[10px] py-2 px-3" style="background: rgba(255,255,255,0.06); color: var(--text-muted);"><i class="ph ph-clock"></i> Past Guest</span>';
+
+        const focusStay = currentStay || upcomingStay || stays[0];
+
+        const historyRows = stays.slice(0, 3).map(s => `
+                    <div class="flex items-center justify-between">
+                        <span style="color: var(--text-secondary);">${s.check_in_date} → ${s.check_out_date} · Rm ${s.room_number || '—'}</span>
+                        <span style="color: var(--gold-400); font-weight: 700;">BWP ${(Number(s.total_price_bwp) || 0).toLocaleString()}</span>
+                    </div>`).join('');
+
+        return `
         <div class="card" style="padding: 0; overflow: hidden;">
             <div class="card-header">
                 <div>
-                    <h4 class="card-title" style="font-size: 13px; font-family: 'Plus Jakarta Sans', sans-serif; text-transform: none; letter-spacing: 0;">${g.full_name}</h4>
-                    <p class="card-subtitle text-[11px]">ID: ${g.id_number} (${g.id_type || 'Omang'})</p>
+                    <h4 class="card-title" style="font-size: 13px; font-family: 'Plus Jakarta Sans', sans-serif; text-transform: none; letter-spacing: 0;">${profile.full_name || 'Guest'}</h4>
+                    <p class="card-subtitle text-[11px]">Omang: ${profile.id_number || 'N/A'}</p>
                 </div>
-                <span class="chip chip-gold"><i class="ph ph-star"></i> 5★ Guest</span>
+                ${statusChip}
             </div>
             <div class="card-body" style="padding-top: 14px;">
                 <div class="space-y-2 p-3 rounded-xl text-[11px]" style="background: rgba(6,11,20,0.5); border: 1px solid var(--border-card);">
-                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">WhatsApp:</span> ${g.whatsapp_number}</div>
-                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">Room Stay:</span> Room ${g.room_number} (${g.room_type})</div>
-                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">Total Billed:</span> <strong style="color: var(--gold-400);">BWP ${(Number(g.total_price_bwp) || 0).toLocaleString()}</strong></div>
+                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">WhatsApp:</span> ${profile.whatsapp_number || 'Not recorded'}</div>
+                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">Stays:</span> ${stays.length} &nbsp;·&nbsp; <span style="color: var(--text-muted);">Nights:</span> ${lifetimeNights}</div>
+                    ${focusStay ? `<div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">Current:</span> Room ${focusStay.room_number || '—'} (${focusStay.booking_status || 'Confirmed'})</div>` : ''}
+                    <div style="color: var(--text-secondary);"><span style="color: var(--text-muted);">Lifetime Value:</span> <strong style="color: var(--gold-400);">BWP ${lifetimeSpend.toLocaleString()}</strong></div>
                 </div>
+                ${stays.length > 0 ? `
+                <div class="space-y-2 mt-3 p-3 rounded-xl text-[11px]" style="background: rgba(6,11,20,0.3); border: 1px dashed var(--border-card);">
+                    <p class="text-[9.5px] font-bold uppercase tracking-[0.14em]" style="color: var(--text-muted);">Stay History</p>
+                    ${historyRows}
+                    ${stays.length > 3 ? `<p class="text-[10px]" style="color: var(--text-muted);">+ ${stays.length - 3} earlier stay${stays.length - 3 === 1 ? '' : 's'}</p>` : ''}
+                </div>` : ''}
             </div>
         </div>
-    `).join('');
+    `;}).join('');
 }
 
 // =========================================================================
@@ -850,7 +887,7 @@ window.openReassignModal = function(guestId) {
 document.getElementById('close-reassign-btn').addEventListener('click', () => document.getElementById('reassign-modal').classList.add('hidden'));
 document.getElementById('confirm-reassign-btn').addEventListener('click', async () => {
     const newRoom = document.getElementById('reassign-room-select').value;
-    await updateDoc(doc(db, "guests", currentReassignGuestId), { room_number: newRoom });
+    await updateDoc(doc(db, "reservations", currentReassignGuestId), { room_number: newRoom });
     document.getElementById('reassign-modal').classList.add('hidden');
     showToastNotification(`Room reassigned to ${newRoom}. Conflict resolved.`);
 });
@@ -859,20 +896,18 @@ document.getElementById('confirm-reassign-btn').addEventListener('click', async 
 document.getElementById('quick-create-btn').addEventListener('click', () => document.getElementById('walkin-modal').classList.remove('hidden'));
 document.getElementById('close-walkin-btn').addEventListener('click', () => document.getElementById('walkin-modal').classList.add('hidden'));
 document.getElementById('walkin-existing').addEventListener('change', (event) => {
-    const guest = allGuests.find(item => item.id === event.target.value);
+    const guest = guestProfiles.find(item => item.id === event.target.value);
     if (!guest) {
         document.getElementById('walkin-name').value = '';
         document.getElementById('walkin-idnum').value = '';
         document.getElementById('walkin-phone').value = '';
         return;
     }
+    // Returning guest: prefill their profile (room + dates are per-stay, chosen below)
     document.getElementById('walkin-name').value = guest.full_name || '';
     document.getElementById('walkin-idtype').value = guest.id_type || 'Omang';
     document.getElementById('walkin-idnum').value = guest.id_number || '';
     document.getElementById('walkin-phone').value = guest.whatsapp_number || '';
-    if (guest.room_number) document.getElementById('walkin-room').value = guest.room_number;
-    if (guest.check_in_date) document.getElementById('walkin-checkin').value = guest.check_in_date.split('-').reverse().join('-');
-    if (guest.check_out_date) document.getElementById('walkin-checkout').value = guest.check_out_date.split('-').reverse().join('-');
 });
 document.getElementById('walkin-payment-method').addEventListener('change', (event) => {
     document.getElementById('walkin-payment-help').innerText = event.target.value === 'Paid at Hotel'
@@ -886,21 +921,34 @@ document.getElementById('walkin-form').addEventListener('submit', async (e) => {
     const paymentMethod = document.getElementById('walkin-payment-method').value;
     const checkIn = document.getElementById('walkin-checkin').value;
     const checkOut = document.getElementById('walkin-checkout').value;
+    const guestName = document.getElementById('walkin-name').value;
+    const guestPhone = document.getElementById('walkin-phone').value;
+
+    // 1) GUEST PROFILE — one doc per person (repeated visits reuse the same profile)
     await setDoc(doc(db, "guests", `ID${idNum}`), {
-        full_name: document.getElementById('walkin-name').value, 
-        id_type: document.getElementById('walkin-idtype').value, 
+        full_name: guestName,
+        id_type: document.getElementById('walkin-idtype').value,
         id_number: idNum,
-        whatsapp_number: document.getElementById('walkin-phone').value, 
-        room_number: roomSelect.value, 
+        whatsapp_number: guestPhone,
+        is_profile: true
+    }, { merge: true });
+
+    // 2) RESERVATION — one doc per stay, keyed by booking reference (unique per stay)
+    const bookingRef = `WALK-${idNum}-${checkIn}`;
+    await setDoc(doc(db, "reservations", bookingRef), {
+        guest_id: `ID${idNum}`,
+        guest_name: guestName,
+        room_number: roomSelect.value,
         room_type: roomSelect.options[roomSelect.selectedIndex].getAttribute('data-type'),
         check_in_date: checkIn.split('-').reverse().join('-'),
         check_out_date: checkOut.split('-').reverse().join('-'),
-        addons: [], 
+        addons: [],
         total_price_bwp: Number(roomSelect.options[roomSelect.selectedIndex].getAttribute('data-rate')) * calculateNights(checkIn, checkOut),
         payment_status: paymentMethod === 'Pay at Property' ? 'Pending' : 'Complete',
         booking_status: "Confirmed",
         payment_method: paymentMethod,
-        booking_reference: `WALK-${idNum}`
+        booking_reference: bookingRef,
+        source: "walk-in"
     });
     document.getElementById('walkin-modal').classList.add('hidden');
     showToastNotification("Walk-in Checked In Successfully.");
@@ -911,15 +959,93 @@ document.getElementById('walkin-form').addEventListener('submit', async (e) => {
 // =========================================================================
 simulateBotBtn.addEventListener('click', async () => {
     const rId = Math.floor(100000 + Math.random() * 900000).toString();
-    await setDoc(doc(db, "guests", `ID${rId}`), { 
+    // 1) Guest profile
+    await setDoc(doc(db, "guests", `ID${rId}`), {
         full_name: "Kabo Molosiwa", id_type: "Omang", id_number: rId,
-        whatsapp_number: "+26772000000", check_in_date: "30-08-2026", check_out_date: "02-09-2026",
+        whatsapp_number: "+26772000000", is_profile: true
+    }, { merge: true });
+    // 2) Reservation (the simulated stay)
+    await setDoc(doc(db, "reservations", `OCR-${rId}`), {
+        guest_id: `ID${rId}`, guest_name: "Kabo Molosiwa",
+        check_in_date: "30-08-2026", check_out_date: "02-09-2026",
         room_type: "Classic Room", room_number: "101", addons: ["Dinner Package"], total_price_bwp: 2795,
         payment_method: "Orange Money", payment_status: "Complete", booking_status: "Confirmed",
-        booking_reference: `OCR-${rId}`
+        booking_reference: `OCR-${rId}`, source: "whatsapp-bot"
     });
     showToastNotification("WhatsApp payment receipt simulated and verified.");
 });
+
+// =========================================================================
+// 13.5 DATA MODEL v2 MIGRATION (Settings → one-time legacy split)
+// Legacy docs (guest merged with stay in one `guests` doc, detectable by
+// a check_in_date field on the profile) are split into a pure profile +
+// a reservation doc. The dashboard shows nothing from legacy records
+// until this split has been run.
+// =========================================================================
+function legacyGuestDocs() {
+    return guestProfiles.filter(p => p.check_in_date && !p.is_profile);
+}
+
+function updateMigrationStatus() {
+    const btn = document.getElementById('migrate-data-model-btn');
+    const status = document.getElementById('data-model-migration-status');
+    if (!btn || !status) return;
+    const legacy = legacyGuestDocs().length;
+    if (legacy > 0) {
+        status.innerHTML = `<span style="color: #FBBF24;"><i class="ph ph-warning-circle"></i> Legacy merged records detected: <strong>${legacy}</strong>. Run the migration to split every stay into the reservations collection.</span>`;
+        if (!btn.dataset.running) { btn.disabled = false; }
+    } else {
+        status.innerHTML = `<span style="color: #34D399;"><i class="ph ph-check-circle"></i> Data model v2 active: guest profiles and stays are cleanly separated.</span>`;
+        if (!btn.dataset.running) { btn.disabled = true; }
+    }
+}
+
+async function migrateLegacyData() {
+    const legacy = legacyGuestDocs();
+    if (legacy.length === 0) return showToastNotification('No legacy records to migrate.', 'info');
+    const btn = document.getElementById('migrate-data-model-btn');
+    if (btn) {
+        btn.dataset.running = 'true';
+        btn.disabled = true;
+        btn.innerHTML = '<i class="ph ph-circle-notch ph-spin"></i> Migrating…';
+    }
+    let migrated = 0;
+    for (const docRecord of legacy) {
+        // 1) The stay → a reservation doc (keyed LEG- so it can never collide)
+        await setDoc(doc(db, "reservations", `LEG-${docRecord.id}`), {
+            guest_id: docRecord.id,
+            guest_name: docRecord.full_name || 'Guest',
+            room_number: docRecord.room_number || null,
+            room_type: docRecord.room_type || null,
+            check_in_date: docRecord.check_in_date,
+            check_out_date: docRecord.check_out_date,
+            addons: docRecord.addons || [],
+            total_price_bwp: Number(docRecord.total_price_bwp) || 0,
+            payment_method: docRecord.payment_method || null,
+            payment_status: docRecord.payment_status || 'Pending',
+            booking_status: docRecord.booking_status || 'Confirmed',
+            booking_reference: docRecord.booking_reference || `LEG-${docRecord.id}`,
+            early_checkout_reason: docRecord.early_checkout_reason || null,
+            source: "legacy"
+        });
+        // 2) The person → the same doc id, rewritten as a pure profile
+        await setDoc(doc(db, "guests", docRecord.id), {
+            full_name: docRecord.full_name || 'Guest',
+            id_type: docRecord.id_type || 'Omang',
+            id_number: docRecord.id_number || null,
+            whatsapp_number: docRecord.whatsapp_number || null,
+            is_profile: true
+        });
+        migrated++;
+    }
+    if (btn) {
+        delete btn.dataset.running;
+        btn.innerHTML = '<i class="ph ph-split-vertical"></i> Run Migration';
+    }
+    showToastNotification(`Migration complete: ${migrated} legacy record${migrated === 1 ? '' : 's'} split into profiles + reservations.`, 'success');
+}
+
+document.getElementById('migrate-data-model-btn')?.addEventListener('click', migrateLegacyData);
 
 // =========================================================================
 // 14. TOAST NOTIFICATION & SEARCH
@@ -961,7 +1087,7 @@ document.getElementById('cancel-early-checkout-btn').addEventListener('click', (
 document.getElementById('early-checkout-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!earlyCheckoutGuestId) return;
-    await updateDoc(doc(db, "guests", earlyCheckoutGuestId), {
+    await updateDoc(doc(db, "reservations", earlyCheckoutGuestId), {
         booking_status: "Checked-Out",
         early_checkout_reason: document.getElementById('early-checkout-reason').value.trim(),
         early_checkout_at: new Date().toISOString()

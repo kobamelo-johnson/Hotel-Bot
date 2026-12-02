@@ -1851,3 +1851,80 @@ html.dark .calendar-week {
     background: var(--surface-200);
     border-color: var(--border-card);
 }
+/* ========================================================================= */
+/* AUTH SCREEN ADDITIONS — appended (Gmail / Outlook / Staff PIN) */
+/* ========================================================================= */
+
+/* ---- FEDERATED AUTH BUTTONS (Kgosi auth integration) ---- */
+.social-auth-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 13px 16px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 700;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    cursor: pointer;
+    transition: background var(--transition-fast), border-color var(--transition-fast),
+                box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.social-auth-btn i {
+    font-size: 19px;
+    display: flex;
+    align-items: center;
+}
+
+.social-auth-btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+}
+
+.social-auth-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Brand accents */
+#google-login-btn i    { color: #EA4335; }
+#microsoft-login-btn i { color: #00A4EF; }
+
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 22px 0 18px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+}
+
+.auth-divider span {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.social-auth-btn.auth-busy,
+.login-submit-btn.auth-busy {
+    opacity: 0.7;
+}
+
+.ph-spin {
+    animation: spin 900ms linear infinite;
+}

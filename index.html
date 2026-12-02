@@ -55,7 +55,7 @@
     <canvas id="particles-canvas" class="fixed inset-0 pointer-events-none z-0" style="opacity:0.35;"></canvas>
 
     <!-- ========================================================================= -->
-    <!-- 1. CINEMATIC LUXURY LOGIN SCREEN -->
+    <!-- 1. SECURE LOGIN SCREEN (Google / Microsoft / Staff PIN) -->
     <!-- ========================================================================= -->
     <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 transition-opacity duration-500"
          style="background: radial-gradient(ellipse at 50% 110%, rgba(180,130,20,0.12) 0%, #060B14 55%);">
@@ -78,7 +78,8 @@
             <!-- Logo -->
             <div class="flex flex-col items-center mb-8">
                 <div class="logo-ring w-[88px] h-[88px] flex items-center justify-center mb-5">
-                    <img src="./kgosi.png" alt="Kgosi Sands Logo" class="max-h-full max-w-full object-contain" style="filter: drop-shadow(0 0 8px rgba(212,175,55,0.5));">
+                    <img src="./kgosi.png" alt="Kgosi Sands Logo" class="max-h-full max-w-full object-contain"
+                         style="filter: drop-shadow(0 0 8px rgba(212,175,55,0.5));">
                 </div>
                 <h2 class="font-serif text-2xl font-bold tracking-[0.18em] text-white uppercase leading-none mb-2">Kgosi Sands</h2>
                 <div class="flex items-center gap-2 text-[10px] font-semibold tracking-[0.18em] uppercase" style="color: #C9A227;">
@@ -89,55 +90,69 @@
                     <span>Gaborone</span>
                 </div>
                 <div class="mt-4 h-px w-20" style="background: linear-gradient(90deg, transparent, rgba(212,175,55,0.6), transparent);"></div>
-                <p class="mt-3 text-[11px] font-medium" style="color: rgba(139,152,176,0.9);">Operations & Management Hub</p>
+                <p class="mt-3 text-[11px] font-medium" style="color: rgba(139,152,176,0.9);">Operations &amp; Management Hub</p>
             </div>
 
-            <!-- Login Form -->
+            <!-- Federated logins -->
+            <div class="space-y-3 text-left">
+                <button type="button" id="google-login-btn" class="social-auth-btn">
+                    <i class="ph ph-google-logo"></i>
+                    <span>Continue with Gmail</span>
+                </button>
+                <button type="button" id="microsoft-login-btn" class="social-auth-btn">
+                    <i class="ph ph-microsoft-outlook-logo"></i>
+                    <span>Continue with Outlook</span>
+                </button>
+            </div>
+
+            <div class="auth-divider"><span>or staff terminal credentials</span></div>
+
+            <!-- Staff terminal form -->
             <form id="login-form" class="space-y-4 text-left">
                 <div>
-                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Staff Terminal ID / Email</label>
+                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Staff Email</label>
                     <div class="relative">
                         <i class="ph ph-user absolute left-3.5 top-1/2 -translate-y-1/2 text-base" style="color: rgba(100,116,139,0.7); pointer-events: none;"></i>
-                        <input type="text" id="login-username" value="frontdesk@kgosisands.co.bw" required
-                               class="form-input pl-10"
-                               style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
+                        <input type="text" id="login-username" autocomplete="username" placeholder="name@kgosisands.co.bw" required
+                               class="form-input pl-10" style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
                     </div>
                 </div>
 
                 <div>
-                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Access PIN / Password</label>
+                    <label class="form-label" style="color: rgba(139,152,176,0.8);">Access PIN</label>
                     <div class="relative">
                         <i class="ph ph-lock-key absolute left-3.5 top-1/2 -translate-y-1/2 text-base" style="color: rgba(100,116,139,0.7); pointer-events: none;"></i>
-                        <input type="password" id="login-password" value="••••••••" required
-                               class="form-input pl-10"
-                               style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
+                        <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••" required
+                               class="form-input pl-10" style="background: rgba(6,11,20,0.85); border-color: rgba(255,255,255,0.08);">
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between pt-1">
-                    <label class="flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" checked class="rounded accent-yellow-500 w-3.5 h-3.5">
-                        <span class="text-[11px] font-medium" style="color: rgba(100,116,139,0.9);">Remember Terminal</span>
-                    </label>
-                    <div class="flex items-center gap-1.5 text-[10px] font-bold" style="color: #C9A227;">
-                        <i class="ph ph-monitor text-xs"></i>
-                        <span>Terminal 01 — Lobby</span>
-                    </div>
-                </div>
-
-                <button type="submit" id="login-submit-btn" class="login-submit-btn mt-2 flex items-center justify-center gap-2">
+                <button type="submit" class="login-submit-btn mt-2 flex items-center justify-center gap-2 w-full">
                     <i class="ph ph-sign-in text-base font-bold"></i>
                     <span>Access Operational Hub</span>
                 </button>
             </form>
 
+            <!-- Feedback areas -->
+            <p id="auth-error-msg" class="hidden mt-5 text-left text-[11px] font-medium px-3.5 py-2.5 rounded-lg"
+               style="color: #F87171; background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.2);"></p>
+
+            <div id="auth-pending-banner" class="hidden mt-5 text-left px-3.5 py-3 rounded-lg"
+                 style="background: rgba(212,175,55,0.07); border: 1px solid rgba(212,175,55,0.25);">
+                <p class="text-[11px] font-bold" style="color: var(--gold-300);">
+                    <i class="ph ph-hourglass"></i> Account awaiting approval
+                </p>
+                <p class="text-[10.5px] mt-1" style="color: rgba(139,152,176,0.9);">
+                    Your login worked, but a manager has not enabled this staff member yet. Please ask the duty manager to approve you in the staff list.
+                </p>
+            </div>
+
             <!-- Footer note -->
             <p class="mt-7 text-[10px]" style="color: rgba(74,85,104,0.9);">
-                Authorized Personnel Only &nbsp;•&nbsp; Powered by Kgosi NextGen Engine
+                Authorized Personnel Only &nbsp;•&nbsp; Secured by Firebase Authentication
             </p>
         </div>
     </div>
-
 
     <!-- ========================================================================= -->
     <!-- 2. MAIN APPLICATION SHELL -->
@@ -758,6 +773,29 @@
                             </div>
                         </div>
                     </div>
+                    <div class="card md:col-span-2">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-swap" style="color: var(--gold-400);"></i>
+                                Data Model v2: Guests &harr; Reservations
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">What Changed</label>
+                                <p class="text-[11px]" style="color: var(--text-secondary);">
+                                    Guests are now standalone person profiles in <code>guests</code>, and every stay lives in its own <code>reservations</code> document. One guest can hold many stays &mdash; the CRM now shows real stay history and lifetime value.
+                                </p>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Migration Status</label>
+                                <p id="data-model-migration-status" class="text-[11px] font-medium">Connecting to Firestore&hellip;</p>
+                            </div>
+                            <button type="button" id="migrate-data-model-btn" class="btn-primary w-full justify-center" disabled>
+                                <i class="ph ph-split-vertical"></i> Run Migration
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </main>
         </div>
@@ -1072,7 +1110,8 @@
         })();
     </script>
 
-    <!-- Application Script -->
+    <!-- Application Scripts -->
+    <script type="module" src="./auth.js"></script>
     <script type="module" src="./app.js"></script>
 
     <!-- Code injected by live-server -->
