@@ -36,6 +36,7 @@ let dailyRevChartInstance = null;
 let paymentDonutChartInstance = null;
 let lastHardPaidBookings = [];
 let roomStatusMap = {};
+let hkNotifCache = [];
 
 const hotelRooms = [
     { number: "101", type: "Classic Room", category: "Classic", floor: "1st Floor", status: "Clean", rate: 1200 },
@@ -129,7 +130,7 @@ window.switchTab = function(key) {
     if (key === 'calendar') renderCalendar();
     if (key === 'tapechart') renderTapeChart();
     if (key === 'finance') renderFinances();
-    if (key === 'housekeeping') renderHousekeeping();
+    if (key === 'housekeeping') { renderHousekeeping(); renderHKTasks(); }
     if (key === 'guests') renderGuestCRM();
     if (key === 'profile') renderProfile();
     if (key === 'settings') renderStaff();
@@ -555,7 +556,9 @@ onSnapshot(collection(db, "room_status"), (snapshot) => {
         roomStatusMap[docSnap.id] = docSnap.data();
     });
     if (profilesLoaded && reservationsLoaded) syncRoomStatuses();
-    if (!viewPanels.housekeeping.classList.contains('hidden')) renderHousekeeping();
+    refreshWalkInRoomOptions();
+    runReminderEngine();
+    if (!viewPanels.housekeeping.classList.contains('hidden')) { renderHousekeeping(); renderHKTasks(); }
     if (!viewPanels.tapechart.classList.contains('hidden')) renderTapeChart();
     if (!viewPanels.calendar.classList.contains('hidden')) renderCalendar();
 }, () => {});
@@ -593,18 +596,14 @@ function rebuildJoinedStays(latestNewStay) {
     }
     isInitialLoad = false;
 
-    if (notificationBadge) {
-        const pendingCount = allGuests.filter(guest => guest.payment_status !== 'Complete').length;
-        const earlyCheckoutCount = allGuests.filter(guest => guest.early_checkout_reason).length;
-        const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied).length;
-        notificationBadge.innerText = pendingCount + earlyCheckoutCount + needsCleaning;
-    }
+    updateNotifBadge();
 
+    runReminderEngine();
     applyFiltersAndRender();
     if (!viewPanels.finance.classList.contains('hidden')) renderFinances();
     if (!viewPanels.calendar.classList.contains('hidden')) renderCalendar();
     if (!viewPanels.tapechart.classList.contains('hidden')) renderTapeChart();
-    if (!viewPanels.housekeeping.classList.contains('hidden')) renderHousekeeping();
+    if (!viewPanels.housekeeping.classList.contains('hidden')) { renderHousekeeping(); renderHKTasks(); }
     if (!viewPanels.guests.classList.contains('hidden')) renderGuestCRM();
 }
 
@@ -652,16 +651,41 @@ function hkLabel(status) {
     return { unattended: 'Needs cleaning', in_progress: 'Cleaning in progress', complete: 'Ready (complete)' }[status] || 'Needs cleaning';
 }
 
-function isRoomSellable(roomNumber, inStr, outStr) {
+// Hard blocks: date conflicts and current occupancy can never be booked.
+// Soft block: a not-ready room MAY be booked for future dates if a clean-by
+// date/time before check-in is set (housekeeping gets notified + reminders).
+function roomAvailability(roomNumber, inStr, outStr) {
     const conflicts = roomStaysInWindow(roomNumber, inStr, outStr);
     if (conflicts.length > 0) {
         const c = conflicts[0];
-        return { ok: false, reason: `Room ${roomNumber} is already booked ${c.check_in_date} → ${c.check_out_date} by ${c.full_name}. Pick another room or dates.` };
+        return { ok: false, hard: true, reason: `Room ${roomNumber} is already booked ${c.check_in_date} → ${c.check_out_date} by ${c.full_name}. Pick another room or dates.` };
     }
     const hk = roomHK(roomNumber);
-    if (hk.occupied) return { ok: false, reason: `Room ${roomNumber} is currently occupied.` };
-    if (hk.hk_status !== 'complete') return { ok: false, reason: `Room ${roomNumber} is not ready — housekeeping: ${hkLabel(hk.hk_status)}. It must be marked complete before it can be booked.` };
+    if (hk.occupied) return { ok: false, hard: true, reason: `Room ${roomNumber} is currently occupied — it cannot be booked.` };
+    if (hk.hk_status !== 'complete') {
+        return { ok: false, hard: false, needsCleanBy: true, reason: `Room ${roomNumber} is dirty / not ready (housekeeping: ${hkLabel(hk.hk_status)}). You can still book it for these dates if you set a clean-by date & time before check-in — housekeeping will be notified.` };
+    }
+    return { ok: true, hard: false, reason: '' };
+}
+
+// Strict check used by the WhatsApp bot: only clean, free rooms.
+function isRoomSellable(roomNumber, inStr, outStr) {
+    const a = roomAvailability(roomNumber, inStr, outStr);
+    if (!a.ok && a.hard) return { ok: false, reason: a.reason };
+    if (!a.ok) return { ok: false, reason: `Room ${roomNumber} is not ready — housekeeping: ${hkLabel(roomHK(roomNumber).hk_status)}. It must be marked complete before it can be booked.` };
     return { ok: true };
+}
+
+function todayStart() {
+    const t = new Date();
+    t.setHours(0, 0, 0, 0);
+    return t;
+}
+
+function checkInDateTime(inStr) {
+    const d = parseCustomDate(inStr);
+    if (!d) return null;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 14, 0, 0); // standard 14:00 check-in
 }
 
 function findAvailableRoom(inStr, outStr) {
@@ -700,7 +724,8 @@ async function markRoomNeedsCleaning(roomNumber) {
 
 window.setRoomHK = async function(roomNumber, status) {
     try {
-        await setDoc(doc(db, "room_status", roomNumber), { hk_status: status, updated_at: new Date().toISOString() }, { merge: true });
+        const extra = status === 'complete' ? { clean_by: null, last_clean_reminder_at: null } : {};
+        await setDoc(doc(db, "room_status", roomNumber), { hk_status: status, updated_at: new Date().toISOString(), ...extra }, { merge: true });
     } catch (e) {
         showToastNotification('Could not update room status — deploy the room_status rules first.', 'error');
         return;
@@ -956,6 +981,177 @@ document.getElementById('audit-selftest-btn')?.addEventListener('click', async (
 // Flush any locally queued entries once signed in, and keep retrying in the background.
 function kickAuditDrain() { drainAuditQueue(); updateAuditStatus(); }
 setInterval(kickAuditDrain, 30000);
+
+// =========================================================================
+// HOUSEKEEPING NOTIFICATIONS & REMINDERS — one live system across the site.
+// hk_notifications: clean-by schedules, overdue reminders (every 3h),
+// pre-arrival "confirm still clean" (8h before check-in).
+// =========================================================================
+onSnapshot(collection(db, "hk_notifications"), (snapshot) => {
+    hkNotifCache = [];
+    snapshot.forEach(d => hkNotifCache.push({ id: d.id, ...d.data() }));
+    hkNotifCache.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    updateNotifBadge();
+    renderNotifPanel();
+    if (!viewPanels.housekeeping.classList.contains('hidden')) renderHKTasks();
+}, () => {});
+
+function updateNotifBadge() {
+    if (!notificationBadge) return;
+    const unread = hkNotifCache.filter(n => !n.read).length;
+    const pendingCount = allGuests.filter(guest => guest.payment_status !== 'Complete').length;
+    const earlyCheckoutCount = allGuests.filter(guest => guest.early_checkout_reason).length;
+    const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied).length;
+    notificationBadge.innerText = unread + pendingCount + earlyCheckoutCount + needsCleaning;
+}
+
+async function pushHKNotification(key, room, type, message) {
+    if (hkNotifCache.some(n => n.key === key)) return; // dedupe
+    const now = new Date();
+    const u = auth.currentUser;
+    const entry = {
+        key, room, type, message,
+        read: false,
+        created_at: now.toISOString(),
+        created_by: u?.uid || 'system'
+    };
+    try {
+        await setDoc(doc(db, "hk_notifications", key), entry);
+        // optimistic local echo so the bell/panel react instantly
+        hkNotifCache.unshift({ id: key, ...entry });
+        hkNotifCache.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+        updateNotifBadge();
+        renderNotifPanel();
+    } catch (e) { /* hk_notifications rules not deployed yet */ }
+}
+
+function renderNotifPanel() {
+    const list = document.getElementById('notif-list');
+    if (!list) return;
+    const items = hkNotifCache.slice(0, 30);
+    const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied);
+    let html = '';
+    items.forEach(n => {
+        const type = n.type || 'info';
+        const icon = type === 'reminder' ? 'ph-alarm' : type === 'confirm_clean' ? 'ph-seal-question' : type === 'clean_scheduled' ? 'ph-broom' : 'ph-info';
+        const chip = type === 'reminder' ? 'chip-red' : type === 'confirm_clean' ? 'chip-gold' : 'chip-blue';
+        html += `<div class="notif-item ${n.read ? '' : 'unread'}" data-id="${n.id}">
+            <i class="ph ${icon}" aria-hidden="true"></i>
+            <div class="flex-1">
+                <p class="text-[11px] font-semibold" style="color: var(--text-primary);">${n.message}</p>
+                <p class="text-[10px] mt-0.5" style="color: var(--text-muted);">${fmtAuditTs(n.created_at)} · Room ${n.room || '—'} · <span class="chip ${chip} text-[9px] py-0.5 px-1.5">${type.replace('_', ' ')}</span></p>
+            </div>
+        </div>`;
+    });
+    needsCleaning.forEach(r => {
+        html += `<div class="notif-item unread">
+            <i class="ph ph-warning" aria-hidden="true"></i>
+            <div class="flex-1">
+                <p class="text-[11px] font-semibold" style="color: var(--text-primary);">Room ${r.number} needs cleaning after checkout</p>
+                <p class="text-[10px] mt-0.5" style="color: var(--text-muted);">Marked unattended · <span class="chip chip-red text-[9px] py-0.5 px-1.5">needs cleaning</span></p>
+            </div>
+        </div>`;
+    });
+    if (!html) html = `<div class="empty-state py-4"><i class="ph ph-bell-slash empty-icon" aria-hidden="true"></i><p class="empty-sub">No notifications — everything is in sync.</p></div>`;
+    list.innerHTML = html;
+    list.querySelectorAll('.notif-item[data-id]').forEach(el => {
+        el.addEventListener('click', async () => {
+            try { await updateDoc(doc(db, "hk_notifications", el.dataset.id), { read: true }); } catch (e) {}
+        });
+    });
+}
+
+notificationBellBtn?.addEventListener('click', () => {
+    const panel = document.getElementById('notif-panel');
+    if (!panel) return;
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    notificationBellBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) renderNotifPanel();
+});
+document.getElementById('notif-mark-read')?.addEventListener('click', async () => {
+    for (const n of hkNotifCache.filter(x => !x.read)) {
+        try { await updateDoc(doc(db, "hk_notifications", n.id), { read: true }); } catch (e) {}
+    }
+});
+document.addEventListener('click', (e) => {
+    const panel = document.getElementById('notif-panel');
+    if (panel && !panel.classList.contains('hidden') && !panel.contains(e.target) && e.target !== notificationBellBtn && !notificationBellBtn?.contains(e.target)) {
+        panel.classList.add('hidden');
+        notificationBellBtn?.setAttribute('aria-expanded', 'false');
+    }
+});
+
+// ---- Reminder engine: overdue clean-by → reminder every 3h; 8h before
+// ---- check-in → "please confirm the room is still clean". ----
+async function runReminderEngine() {
+    const now = new Date();
+    for (const room of hotelRooms) {
+        const st = roomStatusMap[room.number] || {};
+        if (st.clean_by && st.hk_status !== 'complete' && !st.occupied) {
+            const due = new Date(st.clean_by);
+            if (now > due) {
+                const last = st.last_clean_reminder_at ? new Date(st.last_clean_reminder_at) : null;
+                if (!last || (now - last) >= 3 * 3600 * 1000) {
+                    await pushHKNotification(`reminder_${room.number}_${Math.floor(now.getTime() / (3 * 3600 * 1000))}`, room.number, 'reminder',
+                        `Room ${room.number} was due to be cleaned by ${fmtAuditTs(st.clean_by)} but is still "${hkLabel(st.hk_status)}" — clean it before the next arrival.`);
+                    try { await setDoc(doc(db, "room_status", room.number), { last_clean_reminder_at: now.toISOString() }, { merge: true }); } catch (e) {}
+                    logAction('cleaning_overdue_reminder_sent', `Room ${room.number} · due ${fmtAuditTs(st.clean_by)} · still ${hkLabel(st.hk_status)}`, 'housekeeping', 'housekeeping');
+                }
+            }
+        }
+    }
+    for (const g of allGuests) {
+        if (g.isDisplaced || g.booking_status === 'Checked-Out' || g.booking_status === 'Checked-In') continue;
+        const ci = checkInDateTime(g.check_in_date);
+        if (!ci) continue;
+        const msUntil = ci - now;
+        if (msUntil > 0 && msUntil <= 8 * 3600 * 1000) {
+            await pushHKNotification(`confirm_${g.id}`, g.room_number, 'confirm_clean',
+                `Room ${g.room_number}: ${g.full_name} checks in ${g.check_in_date} (${fmtAuditTs(ci.toISOString())}) — please confirm the room is still clean.`);
+        }
+    }
+}
+setInterval(() => { runReminderEngine(); }, 15 * 60 * 1000);
+window.runReminderEngine = runReminderEngine;
+
+// ---- Tasks & reminders card on the housekeeping view ----
+function renderHKTasks() {
+    const wrap = document.getElementById('hk-tasks');
+    if (!wrap) return;
+    const now = new Date();
+    const rows = [];
+    hotelRooms.forEach(r => {
+        const st = roomStatusMap[r.number] || {};
+        if (st.clean_by) {
+            const due = new Date(st.clean_by);
+            const overdue = now > due && st.hk_status !== 'complete' && !st.occupied;
+            rows.push(`<div class="hk-task ${overdue ? 'overdue' : ''}">
+                <i class="ph ${overdue ? 'ph-alarm' : 'ph-broom'}" aria-hidden="true"></i>
+                <div class="flex-1">
+                    <p class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Room ${r.number} — clean by ${fmtAuditTs(st.clean_by)}</p>
+                    <p class="text-[10.5px]" style="color: var(--text-muted);">${overdue ? 'OVERDUE — reminders sent every 3h until complete' : `current status: ${hkLabel(st.hk_status)}`} ${st.clean_by_set_for ? `· for arrival ${st.clean_by_set_for}` : ''}</p>
+                </div>
+                <span class="chip ${overdue ? 'chip-red' : 'chip-blue'} text-[9.5px]">${overdue ? 'Overdue' : 'Scheduled'}</span>
+            </div>`);
+        }
+    });
+    hkNotifCache.filter(n => n.type === 'confirm_clean' && !n.read).forEach(n => {
+        rows.push(`<div class="hk-task">
+            <i class="ph ph-seal-question" aria-hidden="true"></i>
+            <div class="flex-1">
+                <p class="text-[11.5px] font-semibold" style="color: var(--text-primary);">${n.message}</p>
+                <p class="text-[10.5px]" style="color: var(--text-muted);">${fmtAuditTs(n.created_at)}</p>
+            </div>
+            <span class="chip chip-gold text-[9.5px]">Confirm</span>
+        </div>`);
+    });
+    if (!rows.length) {
+        wrap.innerHTML = `<div class="empty-state py-3"><i class="ph ph-check-circle empty-icon" aria-hidden="true"></i><p class="empty-sub">No scheduled cleanings or reminders — every room is accounted for.</p></div>`;
+        return;
+    }
+    wrap.innerHTML = rows.join('');
+}
 
 // ---- Capability: only front desk & management roles may create reservations ----
 function canManageReservations() {
@@ -1814,6 +2010,13 @@ document.getElementById('walkin-payment-method').addEventListener('change', (eve
         : 'Bot payments should include the proof file or URL received from the payment flow.';
 });
 
+function roomShortStatus(roomNumber, inStr, outStr) {
+    const a = roomAvailability(roomNumber, inStr, outStr);
+    if (a.ok) return { txt: 'ready', cls: 'ok' };
+    if (a.hard) return { txt: a.reason.replace(`Room ${roomNumber} is `, '').replace(/ —.*/, '').replace(/\.$/, ''), cls: 'bad' };
+    return { txt: hkLabel(roomHK(roomNumber).hk_status).toLowerCase(), cls: 'warn' };
+}
+
 function refreshWalkInRoomOptions() {
     const roomSelect = document.getElementById('walkin-room');
     if (!roomSelect) return;
@@ -1821,25 +2024,41 @@ function refreshWalkInRoomOptions() {
     const outStr = (document.getElementById('walkin-checkout').value || '').split('-').reverse().join('-');
     const current = roomSelect.value;
     roomSelect.innerHTML = hotelRooms.map(r => {
-        const avail = isRoomSellable(r.number, inStr, outStr);
-        const label = avail.ok
-            ? `Room ${r.number} — ${r.type} · BWP ${r.rate}`
-            : `Room ${r.number} — ${r.type} · unavailable (${avail.reason.replace(`Room ${r.number} is `, '').replace(/^already booked.*/, 'booked for those dates')})`;
-        const selected = r.number === current && avail.ok ? ' selected' : '';
-        return `<option value="${r.number}" data-type="${r.type}" data-rate="${r.rate}" ${avail.ok ? '' : 'disabled'}${selected}>${label}</option>`;
+        const st = roomShortStatus(r.number, inStr, outStr);
+        const suffix = st.cls === 'ok' ? '· ready' : `· ${st.txt}`;
+        const selected = r.number === current ? ' selected' : '';
+        return `<option value="${r.number}" data-type="${r.type}" data-rate="${r.rate}" data-status="${st.cls}"${selected}>Room ${r.number} — ${r.type} · BWP ${r.rate} ${suffix}</option>`;
     }).join('');
-    const currentOpt = roomSelect.options[roomSelect.selectedIndex];
-    if (!currentOpt || currentOpt.disabled) {
-        let firstEnabled = 0;
-        for (let i = 0; i < roomSelect.options.length; i++) {
-            if (!roomSelect.options[i].disabled) { firstEnabled = i; break; }
-        }
-        roomSelect.selectedIndex = firstEnabled;
-    }
+    if (!roomSelect.value && roomSelect.options.length) roomSelect.selectedIndex = 0;
+    updateWalkInRoomHint();
 }
 
+function updateWalkInRoomHint() {
+    const roomSelect = document.getElementById('walkin-room');
+    const hint = document.getElementById('walkin-room-hint');
+    const wrap = document.getElementById('walkin-cleanby-wrap');
+    if (!roomSelect || !hint) return;
+    const inStr = (document.getElementById('walkin-checkin').value || '').split('-').reverse().join('-');
+    const outStr = (document.getElementById('walkin-checkout').value || '').split('-').reverse().join('-');
+    const room = roomSelect.value;
+    const a = roomAvailability(room, inStr, outStr);
+    if (a.ok) {
+        hint.textContent = `Room ${room} is ready and free for these dates.`;
+    } else {
+        hint.textContent = a.reason;
+    }
+    const hk = roomHK(room);
+    if (wrap) wrap.classList.toggle('hidden', !(a.needsCleanBy && hk.hk_status !== 'complete' && !hk.occupied));
+}
+
+['walkin-checkin', 'walkin-checkout', 'walkin-room'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => { refreshWalkInRoomOptions(); });
+});
+// never allow booking a past date
+const todayISO = new Date().toISOString().slice(0, 10);
 ['walkin-checkin', 'walkin-checkout'].forEach(id => {
-    document.getElementById(id).addEventListener('change', refreshWalkInRoomOptions);
+    const el = document.getElementById(id);
+    if (el) el.min = todayISO;
 });
 refreshWalkInRoomOptions();
 
@@ -1855,10 +2074,39 @@ walkinForm.addEventListener('submit', async (e) => {
 
     const inStr = checkIn.split('-').reverse().join('-');
     const outStr = checkOut.split('-').reverse().join('-');
-    const availability = isRoomSellable(roomSelect.value, inStr, outStr);
-    if (!availability.ok) {
+    const inD = parseCustomDate(inStr);
+    const outD = parseCustomDate(outStr);
+    if (!inD || !outD || outD <= inD) {
+        showToastNotification('Check-out date must be after the check-in date.', 'error');
+        return;
+    }
+    if (inD < todayStart()) {
+        showToastNotification(`You cannot book a room for a past date — ${inStr} has already passed. Pick a check-in date from today onwards.`, 'error');
+        return;
+    }
+    const availability = roomAvailability(roomSelect.value, inStr, outStr);
+    if (!availability.ok && availability.hard) {
         showToastNotification(availability.reason, 'error');
         return;
+    }
+    let cleanByISO = null;
+    if (!availability.ok && availability.needsCleanBy) {
+        const cleanByVal = document.getElementById('walkin-cleanby').value;
+        if (!cleanByVal) {
+            showToastNotification(availability.reason + ' Set the "cleaned by" date & time below to book it anyway.', 'error');
+            return;
+        }
+        const cleanBy = new Date(cleanByVal);
+        const arrivalAt = checkInDateTime(inStr);
+        if (cleanBy < new Date()) {
+            showToastNotification('The clean-by date & time must be in the future.', 'error');
+            return;
+        }
+        if (cleanBy >= arrivalAt) {
+            showToastNotification(`Room ${roomSelect.value} must be cleaned before the guest arrives (${inStr} 14:00). Pick an earlier clean-by date & time.`, 'error');
+            return;
+        }
+        cleanByISO = cleanBy.toISOString();
     }
 
     await setDoc(doc(db, "guests", `ID${idNum}`), {
@@ -1885,9 +2133,21 @@ walkinForm.addEventListener('submit', async (e) => {
         booking_reference: bookingRef,
         source: "walk-in"
     });
+    if (cleanByISO) {
+        try {
+            await setDoc(doc(db, "room_status", roomSelect.value), {
+                clean_by: cleanByISO,
+                clean_by_set_for: inStr,
+                updated_at: new Date().toISOString()
+            }, { merge: true });
+        } catch (e) {}
+        await pushHKNotification(`cleanby_${roomSelect.value}_${bookingRef}`, roomSelect.value, 'clean_scheduled',
+            `Room ${roomSelect.value} to be cleaned by ${fmtAuditTs(cleanByISO)} — ${guestName} arrives ${inStr} (ref ${bookingRef}).`);
+        logAction('scheduled_cleaning', `Room ${roomSelect.value} clean-by ${fmtAuditTs(cleanByISO)} for ${guestName} arriving ${inStr}`, 'housekeeping', 'dashboard');
+    }
     hideModal(walkinModal);
-    logAction('created_reservation', `Walk-in ${guestName} · room ${roomSelect.value} · ${inStr} → ${outStr} · ref ${bookingRef}`, 'reservation', 'dashboard');
-    showToastNotification("Walk-in Checked In Successfully.");
+    logAction('created_reservation', `Walk-in ${guestName} · room ${roomSelect.value} · ${inStr} → ${outStr} · ref ${bookingRef}${cleanByISO ? ' · clean-by ' + fmtAuditTs(cleanByISO) : ''}`, 'reservation', 'dashboard');
+    showToastNotification(cleanByISO ? `Reservation saved — housekeeping notified to clean room ${roomSelect.value} by ${fmtAuditTs(cleanByISO)}.` : "Walk-in Checked In Successfully.");
 });
 
 simulateBotBtn.addEventListener('click', async () => {
@@ -2029,13 +2289,14 @@ document.getElementById('early-checkout-form').addEventListener('submit', async 
     showToastNotification('Early checkout reason recorded.');
 });
 
-notificationBellBtn.addEventListener('click', () => {
+notificationBellBtn?.addEventListener('click', () => {
+    // opening handled by the panel toggle above; keep a quick summary toast too
+    const unread = hkNotifCache.filter(n => !n.read).length;
     const pending = allGuests.filter(guest => guest.payment_status !== 'Complete').length;
-    const earlyCheckouts = allGuests.filter(guest => guest.early_checkout_reason).length;
     const needsCleaning = hotelRooms.filter(r => roomHK(r.number).hk_status === 'unattended' && !roomHK(r.number).occupied)
         .map(r => r.number).join(', ');
-    showToastNotification(`${pending} payment item${pending === 1 ? '' : 's'} pending; ${earlyCheckouts} early checkout${earlyCheckouts === 1 ? '' : 's'} recorded${needsCleaning ? `; rooms needing cleaning: ${needsCleaning}` : '; all rooms attended'}.`);
-    notificationBadge.innerText = '0';
+    if (unread) showToastNotification(`${unread} unread notification${unread === 1 ? '' : 's'} — see the bell panel.`);
+    else showToastNotification(`${pending} payment item${pending === 1 ? '' : 's'} pending${needsCleaning ? `; rooms needing cleaning: ${needsCleaning}` : '; all rooms attended'}.`);
 });
 
 exportFinanceBtn.addEventListener('click', () => {

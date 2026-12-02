@@ -339,10 +339,20 @@
 
                     <div class="header-divider" aria-hidden="true"></div>
 
-                    <button id="notification-bell-btn" class="btn-icon" title="Notifications" aria-label="Notifications">
-                        <i class="ph ph-bell text-lg" aria-hidden="true"></i>
-                        <span id="notif-badge" class="notif-badge">0</span>
-                    </button>
+                    <div class="relative">
+                        <button id="notification-bell-btn" class="btn-icon" title="Notifications" aria-label="Notifications" aria-expanded="false" aria-controls="notif-panel">
+                            <i class="ph ph-bell text-lg" aria-hidden="true"></i>
+                            <span id="notif-badge" class="notif-badge">0</span>
+                        </button>
+                        <div id="notif-panel" class="hidden absolute right-0 top-11 w-80 max-w-[86vw] rounded-2xl p-3 z-50" role="dialog" aria-label="Notifications"
+                             style="background: var(--panel-bg-solid, #0A1120); border: 1px solid var(--panel-border-strong, rgba(212,175,55,0.3)); box-shadow: var(--shadow-2);">
+                            <div class="flex items-center justify-between mb-2 px-1">
+                                <span class="text-[11px] font-bold uppercase tracking-[0.1em]" style="color: var(--text-secondary);">Notifications</span>
+                                <button type="button" id="notif-mark-read" class="text-[10.5px] font-semibold" style="color: var(--gold-400);">Mark all read</button>
+                            </div>
+                            <div id="notif-list" class="space-y-1.5 max-h-72 overflow-y-auto custom-scroll"></div>
+                        </div>
+                    </div>
 
                     <button id="theme-toggle-btn" class="btn-icon" title="Toggle Dark / Light Mode" aria-label="Toggle dark or light mode">
                         <i id="theme-icon" class="ph ph-sun text-lg" aria-hidden="true"></i>
@@ -741,6 +751,18 @@
                             <h4 id="hk-progress-count" class="kpi-value text-2xl">1</h4>
                         </div>
                         <div class="kpi-icon-wrap"><i class="ph ph-broom" aria-hidden="true"></i></div>
+                    </div>
+                </div>
+
+                <div class="card" id="hk-tasks-card">
+                    <div class="card-header">
+                        <h3 class="card-title flex items-center gap-2">
+                            <i class="ph ph-bell-ringing" style="color: var(--gold-400);" aria-hidden="true"></i>
+                            Tasks &amp; Reminders <span class="chip chip-gold text-[9px]">Live</span>
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="hk-tasks" class="space-y-2"></div>
                     </div>
                 </div>
 
@@ -1215,7 +1237,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div class="form-group mb-0">
                         <label class="form-label" for="walkin-room">Room Assignment</label>
-                        <select id="walkin-room" class="form-select">
+                        <select id="walkin-room" class="form-select" aria-describedby="walkin-room-hint">
                             <option value="101" data-type="Classic Room" data-rate="1200">Room 101 — Classic · BWP 1,200</option>
                             <option value="102" data-type="Classic Room" data-rate="1200">Room 102 — Classic · BWP 1,200</option>
                             <option value="201" data-type="Superior Room" data-rate="1550">Room 201 — Superior · BWP 1,550</option>
@@ -1228,6 +1250,7 @@
                         <input type="text" id="walkin-phone" required placeholder="+267 72000000" class="form-input">
                     </div>
                 </div>
+                <p id="walkin-room-hint" class="text-[10.5px] -mt-2" style="color: var(--text-muted);" role="status"></p>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div class="form-group mb-0">
@@ -1238,6 +1261,12 @@
                         <label class="form-label" for="walkin-checkout">Check-out Date</label>
                         <input type="date" id="walkin-checkout" value="2026-09-01" class="form-input">
                     </div>
+                </div>
+
+                <div class="form-group hidden" id="walkin-cleanby-wrap">
+                    <label class="form-label" for="walkin-cleanby">Room must be cleaned by (required — before check-in)</label>
+                    <input type="datetime-local" id="walkin-cleanby" class="form-input">
+                    <p class="text-[10.5px] mt-1" style="color: var(--text-muted);">This room is not ready yet. Pick a clean-by date &amp; time before the guest arrives — housekeeping gets a notification and reminders until it is marked complete.</p>
                 </div>
 
                 <div class="modal-footer -mx-6 -mb-6 mt-4">

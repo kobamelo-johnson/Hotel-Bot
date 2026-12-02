@@ -174,3 +174,13 @@ Invariants:
   pending / read-blocked status chip, a clear error state with a Flush button,
   and a Self-test button that proves the write path. Also logs viewing and
   downloading guest payment proofs. All staff (incl. admin) are recorded.
+- v1.8 (03 Dec 2026): one live room-sync system — new `hk_notifications`
+  collection (clean-by schedules, 3-hourly overdue reminders, 8h pre-arrival
+  "confirm still clean") surfaced in the bell dropdown and a Tasks &
+  Reminders card on the housekeeping view. Walk-in booking: past dates are
+  rejected, hard conflicts/occupancy show the exact reason, and a dirty room
+  can only be booked with a mandatory clean-by date/time before check-in
+  (writes room_status.clean_by + notifies housekeeping). The walk-in room
+  list now refreshes live from room_status, so a room marked complete by
+  housekeeping is immediately bookable. Deploy the updated rules
+  (hk_notifications block) in the Firebase console.

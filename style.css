@@ -1511,3 +1511,37 @@ html:not(.dark) .log-view-btn:hover { color: #7A5E10; border-color: rgba(201,162
     .hk-action-quiet, .log-view-btn { transition: none; }
     .hk-action-quiet:active, .log-view-btn:active { transform: none; }
 }
+
+/* ---- Notification dropdown panel ---- */
+.notif-item {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.notif-item:hover { background: rgba(255,255,255,0.04); }
+.notif-item.unread { background: rgba(212,175,55,0.07); border-color: rgba(212,175,55,0.18); }
+.notif-item > i { font-size: 16px; margin-top: 1px; color: var(--gold-400); flex-shrink: 0; }
+html:not(.dark) #notif-panel { background: #FFFFFF; border-color: #CBD5E1; }
+html:not(.dark) .notif-item:hover { background: #F1F5F9; }
+html:not(.dark) .notif-item.unread { background: rgba(212,175,55,0.12); border-color: rgba(201,162,39,0.35); }
+
+/* ---- Housekeeping tasks & reminders ---- */
+.hk-task {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-card);
+}
+.hk-task.overdue { border-color: rgba(248,113,113,0.35); background: rgba(248,113,113,0.06); }
+.hk-task > i { font-size: 17px; margin-top: 1px; color: var(--gold-400); flex-shrink: 0; }
+.hk-task.overdue > i { color: var(--red); }
+html:not(.dark) .hk-task { background: #F1F5F9; border-color: #CBD5E1; }
+html:not(.dark) .hk-task.overdue { background: rgba(185,28,28,0.06); border-color: rgba(185,28,28,0.3); }
+
+@media (prefers-reduced-motion: reduce) {
+    .notif-item { transition: none; }
+}

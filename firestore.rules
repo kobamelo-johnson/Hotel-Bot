@@ -67,6 +67,15 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // HOUSEKEEPING NOTIFICATIONS: tasks & reminders shared across the site
+    // (clean-by deadlines, overdue reminders every 3h, 8h pre-arrival
+    // confirm-clean). Fields: key (dedupe), room, type, message, read,
+    // created_at, created_by. Any signed-in staff can create/read/mark read.
+    match /hk_notifications/{notifId} {
+      allow read, create, update: if signedIn();
+      allow delete: if isAdmin();
+    }
+
     // AUDIT LOGS: one doc per staff action (login, booking, checkout, room
     // status change, export, settings change...). Every signed-in user may
     // only append their OWN entries; only admins/managers can read them.
