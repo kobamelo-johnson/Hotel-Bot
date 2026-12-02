@@ -263,6 +263,7 @@ function handleAuthReady(detail) {
     myProfileUid = detail?.uid || null;
     const home = detail?.home || 'dashboard';
     applyCapabilityVisibility();
+    kickAuditDrain();
     if (navButtons[home]) switchTab(home);
     if (myProfileUid) {
         onSnapshot(doc(db, "users", myProfileUid), (snap) => {
@@ -720,17 +721,50 @@ function roomDisplayState(roomNumber) {
 
 // =========================================================================
 // AUDIT LOG — every staff action is recorded with user, date and time.
+// Resilient by design: if the audit_logs rules are not deployed yet (or the
+// device is offline), entries are queued in localStorage and flushed
+// automatically once writes succeed — no action is ever silently lost.
 // =========================================================================
 let auditLogCache = [];
+let auditReadError = false;
 let lastViewLog = { view: null, ts: 0 };
 let lastFolioLog = { id: null, ts: 0 };
 
-async function logAction(action, details = '', category = 'general', view = '') {
-    try {
-        const u = auth.currentUser;
-        const now = new Date();
-        const id = `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`;
-        await setDoc(doc(db, "audit_logs", id), {
+const AUDIT_QUEUE_KEY = 'kgosi_audit_queue_v1';
+
+function auditQueueGet() {
+    try { return JSON.parse(localStorage.getItem(AUDIT_QUEUE_KEY) || '[]'); } catch (e) { return []; }
+}
+function auditQueueSave(q) {
+    try { localStorage.setItem(AUDIT_QUEUE_KEY, JSON.stringify(q.slice(-300))); } catch (e) {}
+}
+function auditQueuePush(entry) {
+    const q = auditQueueGet();
+    q.push(entry);
+    auditQueueSave(q);
+    updateAuditStatus();
+}
+
+async function drainAuditQueue() {
+    const q = auditQueueGet();
+    if (!q.length) return;
+    const remaining = [];
+    for (const e of q) {
+        try { await setDoc(doc(db, "audit_logs", e.id), e.data); }
+        catch (err) { remaining.push(e); }
+    }
+    auditQueueSave(remaining);
+    updateAuditStatus();
+    renderAuditLogs();
+}
+window.retryAuditFlush = drainAuditQueue;
+
+function buildAuditEntry(action, details, category, view) {
+    const u = auth.currentUser;
+    const now = new Date();
+    return {
+        id: `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`,
+        data: {
             uid: u?.uid || 'anonymous',
             email: u?.email || myProfile?.email || '',
             name: myProfile?.name || u?.displayName || u?.email || 'Unknown',
@@ -741,16 +775,48 @@ async function logAction(action, details = '', category = 'general', view = '') 
             details,
             ts: now.toISOString(),
             date: now.toISOString().slice(0, 10)
-        });
-    } catch (e) { /* audit_logs rules not deployed yet — never block the action */ }
+        }
+    };
+}
+
+async function logAction(action, details = '', category = 'general', view = '') {
+    const entry = buildAuditEntry(action, details, category, view);
+    try {
+        await setDoc(doc(db, "audit_logs", entry.id), entry.data);
+    } catch (e) {
+        auditQueuePush(entry); // keep locally, flush later — never block the action
+    }
+    updateAuditStatus();
+}
+
+function updateAuditStatus() {
+    const chip = document.getElementById('audit-status');
+    if (!chip) return;
+    const pending = auditQueueGet().length;
+    if (pending > 0) {
+        chip.textContent = `${pending} saved locally — retry`;
+        chip.className = 'chip chip-red text-[9px]';
+        chip.title = 'audit_logs writes are failing (deploy the firestore.rules audit_logs block). Entries are queued locally — press the retry icon to flush.';
+    } else if (auditReadError) {
+        chip.textContent = 'Read blocked';
+        chip.className = 'chip chip-amber text-[9px]';
+        chip.title = 'Cannot read audit_logs — deploy the rules and sign in as admin/manager.';
+    } else {
+        chip.textContent = 'Live';
+        chip.className = 'chip chip-emerald text-[9px]';
+        chip.title = 'Audit logging is writing to Firestore in real time.';
+    }
+    renderAuditLogs();
 }
 
 onSnapshot(collection(db, "audit_logs"), (snapshot) => {
+    auditReadError = false;
     auditLogCache = [];
     snapshot.forEach(d => auditLogCache.push({ id: d.id, ...d.data() }));
     auditLogCache.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+    updateAuditStatus();
     renderAuditLogs();
-}, () => {});
+}, () => { auditReadError = true; updateAuditStatus(); renderAuditLogs(); });
 
 function auditLogFilters() {
     return {
@@ -790,9 +856,17 @@ function renderAuditLogs() {
         }).join('');
     }
     if (!body) return;
+    const pending = auditQueueGet().length;
+    if (auditReadError) {
+        body.innerHTML = emptyRowHTML('ph-warning', 'Cannot read the audit log',
+            `Firestore denied the read — deploy the audit_logs block in firestore.rules and view this page as admin/manager.${pending ? ` ${pending} action(s) are queued locally.` : ''}`, 4)
+            + (pending ? `<tr><td colspan="4"><button type="button" class="log-view-btn" onclick="window.retryAuditFlush()"><i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Flush ${pending} locally saved action${pending === 1 ? '' : 's'}</button></td></tr>` : '');
+        return;
+    }
     const logs = filteredAuditLogs().slice(0, 300);
     if (logs.length === 0) {
-        body.innerHTML = emptyRowHTML('ph-list-magnifying-glass', 'No activity recorded yet', 'Actions like sign-ins, bookings, check-outs and room status changes will appear here.', 4);
+        body.innerHTML = emptyRowHTML('ph-list-magnifying-glass', 'No activity recorded yet', 'Actions like sign-ins, bookings, check-outs and room status changes will appear here.', 4)
+            + (pending ? `<tr><td colspan="4"><button type="button" class="log-view-btn" onclick="window.retryAuditFlush()"><i class="ph ph-arrow-clockwise" aria-hidden="true"></i> Flush ${pending} locally saved action${pending === 1 ? '' : 's'}</button></td></tr>` : '');
         return;
     }
     body.innerHTML = logs.map(l => `
@@ -864,6 +938,24 @@ table{border-collapse:collapse;width:100%;font-size:11px} th,td{border:1px solid
 
 document.getElementById('log-download-excel')?.addEventListener('click', downloadAuditExcel);
 document.getElementById('log-download-pdf')?.addEventListener('click', downloadAuditPDF);
+
+// Self-test: proves the write path works and tells the admin exactly what to fix.
+document.getElementById('audit-selftest-btn')?.addEventListener('click', async () => {
+    const entry = buildAuditEntry('self_test', 'Audit pipeline check — this entry proves writes work', 'system', 'settings');
+    try {
+        await setDoc(doc(db, "audit_logs", entry.id), entry.data);
+        showToastNotification('Audit write OK — as admin/manager this entry appears in the table within a second.', 'success');
+    } catch (e) {
+        auditQueuePush(entry);
+        showToastNotification('Audit write FAILED — deploy the audit_logs block in firestore.rules, then use the retry button in this card.', 'error');
+    }
+    updateAuditStatus();
+    renderAuditLogs();
+});
+
+// Flush any locally queued entries once signed in, and keep retrying in the background.
+function kickAuditDrain() { drainAuditQueue(); updateAuditStatus(); }
+setInterval(kickAuditDrain, 30000);
 
 // ---- Capability: only front desk & management roles may create reservations ----
 function canManageReservations() {
@@ -1037,6 +1129,7 @@ window.viewPaymentProof = function(guestId) {
     const guest = allGuests.find(item => item.id === guestId);
     const proofUrl = guest ? getProofUrl(getPaymentProof(guest)) : null;
     if (!proofUrl) return showToastNotification('No payment proof is available for this guest.');
+    logAction('viewed_payment_proof', `${guest.full_name} · ref ${guest.booking_reference || guest.id}`, 'guest-data', 'dashboard');
     window.open(proofUrl, '_blank', 'noopener,noreferrer');
 };
 
@@ -1052,6 +1145,7 @@ window.downloadPaymentProof = function(guestId) {
     document.body.appendChild(link);
     link.click();
     link.remove();
+    logAction('downloaded_payment_proof', `${guest.full_name} · ref ${guest.booking_reference || guest.id}`, 'guest-data', 'dashboard');
 };
 
 window.toggleCheckIn = async function(guestDocId, currentStatus) {

@@ -168,3 +168,9 @@ Invariants:
   low-key icon button to report dirty. Tape chart and calendar both re-render
   on room_status changes (shared sync). Deploy the updated rules (audit_logs
   block) in the Firebase console.
+- v1.7 (03 Dec 2026): resilient audit trail — audit writes that fail (rules not
+  deployed / offline) are queued in localStorage (`kgosi_audit_queue_v1`) and
+  auto-flushed on sign-in and every 30s; the Activity Logs card shows a Live /
+  pending / read-blocked status chip, a clear error state with a Flush button,
+  and a Self-test button that proves the write path. Also logs viewing and
+  downloading guest payment proofs. All staff (incl. admin) are recorded.

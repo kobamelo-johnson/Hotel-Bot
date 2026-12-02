@@ -869,8 +869,10 @@
                             <h3 class="card-title flex items-center gap-2">
                                 <i class="ph ph-list-magnifying-glass" style="color: var(--gold-400);" aria-hidden="true"></i>
                                 Activity Logs <span class="chip chip-gold text-[9px]">Audit trail</span>
+                                <span id="audit-status" class="chip chip-emerald text-[9px]">Live</span>
                             </h3>
                             <div class="flex items-center gap-2 flex-wrap">
+                                <button type="button" id="audit-selftest-btn" class="btn-secondary text-[11px]" title="Write a test entry to prove audit logging works"><i class="ph ph-pulse" aria-hidden="true"></i> Self-test</button>
                                 <button type="button" id="log-download-pdf" class="btn-secondary text-[11px]"><i class="ph ph-file-pdf" aria-hidden="true"></i> Download PDF</button>
                                 <button type="button" id="log-download-excel" class="btn-secondary text-[11px]"><i class="ph ph-file-xls" aria-hidden="true"></i> Download Excel</button>
                             </div>

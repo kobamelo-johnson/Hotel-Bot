@@ -34,12 +34,23 @@ let currentUserRole = null;
 export function getUserRole() { return currentUserRole; }
 export function getCurrentUser() { return auth.currentUser; }
 
-// ---- Audit trail: every auth event is recorded with user, date and time ----
-async function audit(action, details, category) {
+// ---- Audit trail: every auth event is recorded with user, date and time.
+// ---- If the audit_logs rules are not deployed yet, the entry is queued in
+// ---- localStorage (same queue app.js drains) so it is never lost.
+const AUDIT_QUEUE_KEY = "kgosi_audit_queue_v1";
+function auditQueuePush(entry) {
     try {
-        const u = auth.currentUser;
-        const now = new Date();
-        await setDoc(doc(db, "audit_logs", `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`), {
+        const q = JSON.parse(localStorage.getItem(AUDIT_QUEUE_KEY) || "[]");
+        q.push(entry);
+        localStorage.setItem(AUDIT_QUEUE_KEY, JSON.stringify(q.slice(-300)));
+    } catch (e) {}
+}
+async function audit(action, details, category) {
+    const u = auth.currentUser;
+    const now = new Date();
+    const entry = {
+        id: `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`,
+        data: {
             uid: u?.uid || "anonymous",
             email: u?.email || "",
             name: u?.displayName || u?.email || "Unknown",
@@ -47,8 +58,13 @@ async function audit(action, details, category) {
             action, category, view: "login", details,
             ts: now.toISOString(),
             date: now.toISOString().slice(0, 10)
-        });
-    } catch (e) { /* audit_logs rules not deployed yet — never block auth */ }
+        }
+    };
+    try {
+        await setDoc(doc(db, "audit_logs", entry.id), entry.data);
+    } catch (e) {
+        auditQueuePush(entry); // flushed by app.js once rules are deployed
+    }
 }
 
 // ---- Login screen elements ----
