@@ -67,6 +67,17 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // AUDIT LOGS: one doc per staff action (login, booking, checkout, room
+    // status change, export, settings change...). Every signed-in user may
+    // only append their OWN entries; only admins/managers can read them.
+    // Fields: uid, email, name, role, action, category, view, details, ts, date.
+    match /audit_logs/{logId} {
+      allow read: if isAdmin() || isManager();
+      allow create: if signedIn() && request.auth.uid == request.resource.data.uid;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // Future collections (rates, folios) — wire them here as you add them.
 
     // Default deny everything else.

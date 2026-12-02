@@ -133,6 +133,12 @@ window.switchTab = function(key) {
     if (key === 'guests') renderGuestCRM();
     if (key === 'profile') renderProfile();
     if (key === 'settings') renderStaff();
+
+    const now = Date.now();
+    if (lastViewLog.view !== key || now - lastViewLog.ts > 15000) {
+        lastViewLog = { view: key, ts: now };
+        logAction(`opened_${key}`, '', 'navigation', key);
+    }
 };
 
 Object.keys(navButtons).forEach(key => {
@@ -256,6 +262,7 @@ onSnapshot(collection(db, "users"), (snapshot) => {
 function handleAuthReady(detail) {
     myProfileUid = detail?.uid || null;
     const home = detail?.home || 'dashboard';
+    applyCapabilityVisibility();
     if (navButtons[home]) switchTab(home);
     if (myProfileUid) {
         onSnapshot(doc(db, "users", myProfileUid), (snap) => {
@@ -272,11 +279,11 @@ function renderStaff() {
     const role = getUserRole();
     const canManage = role === 'admin' || role === 'manager';
     if (!canManage) {
-        body.innerHTML = emptyRowHTML('ph-lock-key', 'Admin only', 'Only administrators and managers can manage staff roles.', 4);
+        body.innerHTML = emptyRowHTML('ph-lock-key', 'Admin only', 'Only administrators and managers can manage staff roles.', 5);
         return;
     }
     if (staffUsers.length === 0) {
-        body.innerHTML = emptyRowHTML('ph-users', 'No staff yet', 'New sign-ins appear here for approval.', 4);
+        body.innerHTML = emptyRowHTML('ph-users', 'No staff yet', 'New sign-ins appear here for approval.', 5);
         return;
     }
     const options = allRoleOptions().map(o => `<option value="${o.id}">${o.label}</option>`).join('');
@@ -291,6 +298,7 @@ function renderStaff() {
             <td class="cell-sub">${u.position || '—'}</td>
             <td>${roleSelect}</td>
             <td>${statusChip}</td>
+            <td><button type="button" class="log-view-btn" onclick="window.viewWorkerLogs('${u.id}')" aria-label="View activity log for ${name}"><i class="ph ph-list-magnifying-glass" aria-hidden="true"></i> Logs</button></td>
         </tr>`;
     }).join('');
     body.querySelectorAll('.staff-role-select').forEach(sel => {
@@ -298,6 +306,7 @@ function renderStaff() {
             const newRole = sel.value;
             try {
                 await updateDoc(doc(db, "users", sel.dataset.user), { role: newRole });
+                logAction('changed_staff_role', `${name} → ${roleLabel(newRole)}`, 'settings', 'settings');
                 showToastNotification(`Role updated to ${roleLabel(newRole)}.`, 'success');
             } catch (e) {
                 showToastNotification('Could not update role — check Firestore rules.', 'error');
@@ -326,6 +335,7 @@ document.getElementById('create-role-btn')?.addEventListener('click', async () =
     try {
         await setDoc(doc(db, "roles", slug), { label, home, nav, is_admin: isAdmin, created_at: new Date().toISOString() });
         document.getElementById('new-role-label').value = '';
+        logAction('created_custom_role', `"${label}" · home: ${home} · pages: ${nav.join(', ')} · admin: ${isAdmin}`, 'settings', 'settings');
         showToastNotification(`Role "${label}" created — assign it to staff above.`, 'success');
     } catch (e) {
         showToastNotification('Could not create role — only admins can write roles (deploy rules).', 'error');
@@ -402,6 +412,7 @@ document.getElementById('add-staff-form')?.addEventListener('submit', async (e) 
         });
         e.target.reset();
         fillAddStaffSelects();
+        logAction('added_staff_member', `${fullName} · ${email} · position: ${position} · role: ${roleLabel(roleSel)}`, 'settings', 'settings');
         showToastNotification(`${fullName} added — they can sign in immediately with ${email}.`, 'success');
     } catch (err) {
         const code = err?.code || '';
@@ -481,6 +492,7 @@ document.getElementById('profile-form')?.addEventListener('submit', async (e) =>
         }, { merge: true });
         if (auth.currentUser) await updateProfile(auth.currentUser, { displayName: fullName, photoURL: photo });
         pendingProfilePhoto = null;
+        logAction('updated_profile', 'Changed profile details' + (photo ? ' + photo' : ''), 'settings', 'profile');
         const nameEl = document.getElementById('current-user-display');
         if (nameEl) nameEl.innerText = fullName;
         const avatar = document.querySelector('.staff-avatar');
@@ -503,6 +515,7 @@ document.getElementById('password-form')?.addEventListener('submit', async (e) =
         await updatePassword(user, next);
         document.getElementById('pw-current').value = '';
         document.getElementById('pw-new').value = '';
+        logAction('changed_pin', 'Updated own sign-in PIN', 'security', 'profile');
         showToastNotification('Access PIN updated.', 'success');
     } catch (err) {
         showToastNotification(err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential'
@@ -543,6 +556,7 @@ onSnapshot(collection(db, "room_status"), (snapshot) => {
     if (profilesLoaded && reservationsLoaded) syncRoomStatuses();
     if (!viewPanels.housekeeping.classList.contains('hidden')) renderHousekeeping();
     if (!viewPanels.tapechart.classList.contains('hidden')) renderTapeChart();
+    if (!viewPanels.calendar.classList.contains('hidden')) renderCalendar();
 }, () => {});
 
 function rebuildJoinedStays(latestNewStay) {
@@ -690,6 +704,7 @@ window.setRoomHK = async function(roomNumber, status) {
         showToastNotification('Could not update room status — deploy the room_status rules first.', 'error');
         return;
     }
+    logAction('room_status_change', `Room ${roomNumber} → ${hkLabel(status)}`, 'housekeeping', 'housekeeping');
     if (status === 'in_progress') showToastNotification(`Room ${roomNumber}: cleaning started (in progress).`);
     if (status === 'complete') showToastNotification(`Room ${roomNumber} is clean and complete — now available for booking.`, 'success');
     if (status === 'unattended') showToastNotification(`Room ${roomNumber} marked as needing cleaning.`);
@@ -701,6 +716,168 @@ function roomDisplayState(roomNumber) {
     if (hk.hk_status === 'in_progress') return { key: 'in_progress', label: 'Cleaning in progress', chip: 'chip-blue' };
     if (hk.hk_status === 'unattended') return { key: 'unattended', label: 'Needs cleaning', chip: 'chip-red' };
     return { key: 'complete', label: 'Ready (complete)', chip: 'chip-emerald' };
+}
+
+// =========================================================================
+// AUDIT LOG — every staff action is recorded with user, date and time.
+// =========================================================================
+let auditLogCache = [];
+let lastViewLog = { view: null, ts: 0 };
+let lastFolioLog = { id: null, ts: 0 };
+
+async function logAction(action, details = '', category = 'general', view = '') {
+    try {
+        const u = auth.currentUser;
+        const now = new Date();
+        const id = `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`;
+        await setDoc(doc(db, "audit_logs", id), {
+            uid: u?.uid || 'anonymous',
+            email: u?.email || myProfile?.email || '',
+            name: myProfile?.name || u?.displayName || u?.email || 'Unknown',
+            role: getUserRole() || '',
+            action,
+            category,
+            view,
+            details,
+            ts: now.toISOString(),
+            date: now.toISOString().slice(0, 10)
+        });
+    } catch (e) { /* audit_logs rules not deployed yet — never block the action */ }
+}
+
+onSnapshot(collection(db, "audit_logs"), (snapshot) => {
+    auditLogCache = [];
+    snapshot.forEach(d => auditLogCache.push({ id: d.id, ...d.data() }));
+    auditLogCache.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')));
+    renderAuditLogs();
+}, () => {});
+
+function auditLogFilters() {
+    return {
+        user: document.getElementById('log-user')?.value || 'all',
+        from: document.getElementById('log-from')?.value || '',
+        to: document.getElementById('log-to')?.value || ''
+    };
+}
+
+function filteredAuditLogs() {
+    const f = auditLogFilters();
+    return auditLogCache.filter(l => {
+        if (f.user !== 'all' && l.uid !== f.user) return false;
+        if (f.from && (l.date || '') < f.from) return false;
+        if (f.to && (l.date || '') > f.to) return false;
+        return true;
+    });
+}
+
+function fmtAuditTs(ts) {
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return ts || '—';
+    const date = formatDateToCustom(d);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${date} ${hh}:${mm}`;
+}
+
+function renderAuditLogs() {
+    const body = document.getElementById('audit-log-body');
+    const userSel = document.getElementById('log-user');
+    if (userSel) {
+        const current = userSel.value || 'all';
+        userSel.innerHTML = '<option value="all">All staff</option>' + staffUsers.map(u => {
+            const name = u.name || [u.first_name, u.surname].filter(Boolean).join(' ') || u.email || u.id;
+            return `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>${name}</option>`;
+        }).join('');
+    }
+    if (!body) return;
+    const logs = filteredAuditLogs().slice(0, 300);
+    if (logs.length === 0) {
+        body.innerHTML = emptyRowHTML('ph-list-magnifying-glass', 'No activity recorded yet', 'Actions like sign-ins, bookings, check-outs and room status changes will appear here.', 4);
+        return;
+    }
+    body.innerHTML = logs.map(l => `
+        <tr>
+            <td class="audit-when">${fmtAuditTs(l.ts)}</td>
+            <td><div class="cell-strong">${l.name || 'Unknown'}</div><div class="cell-muted">${l.role || ''}</div></td>
+            <td><span class="audit-action">${l.action}</span>${l.view ? `<div class="cell-muted">in ${l.view}</div>` : ''}</td>
+            <td class="cell-sub">${l.details || ''}</td>
+        </tr>
+    `).join('');
+}
+
+window.viewWorkerLogs = function(uid) {
+    const userSel = document.getElementById('log-user');
+    if (userSel) userSel.value = uid;
+    renderAuditLogs();
+    document.getElementById('audit-log-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+document.getElementById('log-apply-btn')?.addEventListener('click', () => renderAuditLogs());
+document.getElementById('log-reset-btn')?.addEventListener('click', () => {
+    const from = document.getElementById('log-from');
+    const to = document.getElementById('log-to');
+    const user = document.getElementById('log-user');
+    if (from) from.value = '';
+    if (to) to.value = '';
+    if (user) user.value = 'all';
+    renderAuditLogs();
+});
+
+function downloadAuditExcel() {
+    const logs = filteredAuditLogs();
+    const headers = ['When', 'Staff', 'Email', 'Role', 'Action', 'Category', 'View', 'Details'];
+    const rows = logs.map(l => [
+        fmtAuditTs(l.ts), l.name || '', l.email || '', l.role || '', l.action || '',
+        l.category || '', l.view || '', l.details || ''
+    ]);
+    const csv = '\ufeff' + [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    link.download = `kgosi-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    logAction('downloaded_audit_log_excel', `${logs.length} log rows exported`, 'export', 'settings');
+    showToastNotification('Audit log exported for Excel.');
+}
+
+function downloadAuditPDF() {
+    const logs = filteredAuditLogs();
+    const f = auditLogFilters();
+    const rangeTxt = [f.from, f.to].filter(Boolean).join(' → ') || 'all dates';
+    const userTxt = f.user === 'all' ? 'All staff' : (staffUsers.find(u => u.id === f.user)?.name || f.user);
+    const rows = logs.map(l => `<tr><td>${fmtAuditTs(l.ts)}</td><td>${l.name || ''}<br><span style="color:#666">${l.role || ''}</span></td><td><b>${l.action || ''}</b>${l.view ? `<br><span style="color:#666">in ${l.view}</span>` : ''}</td><td>${l.details || ''}</td></tr>`).join('');
+    const w = window.open('', '_blank', 'width=980,height=720');
+    if (!w) { showToastNotification('Popup blocked — allow popups to export PDF.', 'error'); return; }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Kgosi Sands — Audit Log</title>
+<style>body{font-family:Arial,sans-serif;background:#fff;color:#111;padding:28px} h1{font-family:Georgia,serif;font-size:20px;margin:0 0 4px} .sub{color:#555;font-size:12px;margin-bottom:18px}
+table{border-collapse:collapse;width:100%;font-size:11px} th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top} th{background:#060B14;color:#D4AF37}</style>
+</head><body><h1>Kgosi Sands Hotel &amp; Spa — Activity / Audit Log</h1>
+<div class="sub">${userTxt} · ${rangeTxt} · exported ${new Date().toLocaleString()} · ${logs.length} entries</div>
+<table><thead><tr><th>When</th><th>Staff</th><th>Action</th><th>Details</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No entries for this filter.</td></tr>'}</tbody></table>
+</body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 350);
+    logAction('downloaded_audit_log_pdf', `${logs.length} log rows exported`, 'export', 'settings');
+    showToastNotification('Audit log opened in a print window — choose "Save as PDF".');
+}
+
+document.getElementById('log-download-excel')?.addEventListener('click', downloadAuditExcel);
+document.getElementById('log-download-pdf')?.addEventListener('click', downloadAuditPDF);
+
+// ---- Capability: only front desk & management roles may create reservations ----
+function canManageReservations() {
+    const role = getUserRole();
+    if (role === 'admin' || role === 'manager' || role === 'frontdesk') return true;
+    const custom = customRoles.find(r => r.id === role);
+    return !!(custom && custom.is_admin);
+}
+
+function applyCapabilityVisibility() {
+    const allowed = canManageReservations();
+    [quickCreateBtn, simulateBotBtn].forEach(btn => {
+        if (btn) btn.classList.toggle('hidden', !allowed);
+    });
 }
 
 window.filterTableBy = function(statusType) {
@@ -882,6 +1059,7 @@ window.toggleCheckIn = async function(guestDocId, currentStatus) {
     if (currentStatus === "Confirmed") {
         await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-In" });
         if (guest && guest.room_number) await setRoomOccupied(guest.room_number, true);
+        logAction('check_in', `${guest?.full_name || guestDocId} → room ${guest?.room_number || '?'}`, 'reservation', 'dashboard');
         return;
     }
     if (currentStatus !== "Checked-In") return;
@@ -892,10 +1070,12 @@ window.toggleCheckIn = async function(guestDocId, currentStatus) {
         earlyCheckoutGuestId = guestDocId;
         document.getElementById('early-checkout-reason').value = '';
         showModal(document.getElementById('early-checkout-modal'));
+        logAction('early_checkout_started', `${guest?.full_name || guestDocId} · room ${guest?.room_number || '?'} · due ${guest?.check_out_date}`, 'reservation', 'dashboard');
         return;
     }
     await updateDoc(doc(db, "reservations", guestDocId), { booking_status: "Checked-Out" });
     if (guest && guest.room_number) await markRoomNeedsCleaning(guest.room_number);
+    logAction('check_out', `${guest?.full_name || guestDocId} ← room ${guest?.room_number || '?'} · room marked unattended`, 'reservation', 'dashboard');
 };
 
 function renderFinances() {
@@ -1366,7 +1546,7 @@ function renderHousekeeping() {
         } else if (state.key === 'in_progress') {
             action = `<button type="button" class="hk-action-btn hk-action-complete" onclick="window.setRoomHK('${room.number}', 'complete')" aria-label="Mark room ${room.number} complete"><i class="ph ph-check-fat" aria-hidden="true"></i> Mark complete</button>`;
         } else if (state.key === 'complete') {
-            action = `<button type="button" class="hk-action-btn hk-action-dirty" onclick="window.setRoomHK('${room.number}', 'unattended')" aria-label="Report room ${room.number} as needing cleaning"><i class="ph ph-warning" aria-hidden="true"></i> Report dirty</button>`;
+            action = `<button type="button" class="hk-action-quiet" onclick="window.setRoomHK('${room.number}', 'unattended')" aria-label="Report room ${room.number} as dirty" title="Report dirty"><i class="ph ph-warning" aria-hidden="true"></i></button>`;
         } else {
             action = `<span class="cell-muted text-[10.5px]">Front desk event</span>`;
         }
@@ -1462,6 +1642,11 @@ function renderGuestCRM() {
 window.openFolio = function(guestId) {
     const guest = allGuests.find(g => g.id === guestId);
     if (!guest) return;
+    const now = Date.now();
+    if (lastFolioLog.id !== guestId || now - lastFolioLog.ts > 15000) {
+        lastFolioLog = { id: guestId, ts: now };
+        logAction('opened_folio', `${guest.full_name} · room ${guest.room_number} · ref ${guest.booking_reference || ''}`, 'folio', 'dashboard');
+    }
 
     const isPaid = guest.payment_status === "Complete";
 
@@ -1506,8 +1691,10 @@ window.openReassignModal = function(guestId) {
 closeReassignBtn.addEventListener('click', () => hideModal(reassignModal));
 confirmReassignBtn.addEventListener('click', async () => {
     const newRoom = document.getElementById('reassign-room-select').value;
+    const guest = allGuests.find(g => g.id === currentReassignGuestId);
     await updateDoc(doc(db, "reservations", currentReassignGuestId), { room_number: newRoom });
     hideModal(reassignModal);
+    logAction('reassigned_room', `${guest?.full_name || currentReassignGuestId} → room ${newRoom}`, 'reservation', 'dashboard');
     showToastNotification(`Room reassigned to ${newRoom}. Conflict resolved.`);
 });
 
@@ -1605,6 +1792,7 @@ walkinForm.addEventListener('submit', async (e) => {
         source: "walk-in"
     });
     hideModal(walkinModal);
+    logAction('created_reservation', `Walk-in ${guestName} · room ${roomSelect.value} · ${inStr} → ${outStr} · ref ${bookingRef}`, 'reservation', 'dashboard');
     showToastNotification("Walk-in Checked In Successfully.");
 });
 
@@ -1627,6 +1815,7 @@ simulateBotBtn.addEventListener('click', async () => {
         payment_method: "Orange Money", payment_status: "Complete", booking_status: "Confirmed",
         booking_reference: `OCR-${rId}`, source: "whatsapp-bot"
     });
+    logAction('simulated_bot_booking', `WhatsApp bot booking auto-assigned room ${roomNumber} (OCR-${rId})`, 'reservation', 'dashboard');
     showToastNotification(`WhatsApp payment receipt simulated and verified — auto-assigned clean room ${roomNumber}.`);
 });
 
@@ -1688,6 +1877,7 @@ async function migrateLegacyData() {
         delete btn.dataset.running;
         btn.innerHTML = '<i class="ph ph-split-vertical" aria-hidden="true"></i> Run Migration';
     }
+    logAction('ran_data_migration', `${migrated} legacy record${migrated === 1 ? '' : 's'} split into profiles + reservations`, 'settings', 'settings');
     showToastNotification(`Migration complete: ${migrated} legacy record${migrated === 1 ? '' : 's'} split into profiles + reservations.`, 'success');
 }
 
@@ -1740,6 +1930,7 @@ document.getElementById('early-checkout-form').addEventListener('submit', async 
     hideModal(document.getElementById('early-checkout-modal'));
     const checkedOutGuest = allGuests.find(item => item.id === earlyCheckoutGuestId);
     if (checkedOutGuest && checkedOutGuest.room_number) await markRoomNeedsCleaning(checkedOutGuest.room_number);
+    logAction('early_checkout', `${checkedOutGuest?.full_name || ''} · room ${checkedOutGuest?.room_number || '?'} · reason: ${document.getElementById('early-checkout-reason').value.trim()}`, 'reservation', 'dashboard');
     earlyCheckoutGuestId = null;
     showToastNotification('Early checkout reason recorded.');
 });
@@ -1766,6 +1957,7 @@ exportFinanceBtn.addEventListener('click', () => {
     link.download = `kgosi-finance-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
+    logAction('exported_finance_csv', `${rows.length} paid stays exported`, 'export', 'finance');
     showToastNotification('Finance ledger exported as CSV.');
 });
 

@@ -34,6 +34,23 @@ let currentUserRole = null;
 export function getUserRole() { return currentUserRole; }
 export function getCurrentUser() { return auth.currentUser; }
 
+// ---- Audit trail: every auth event is recorded with user, date and time ----
+async function audit(action, details, category) {
+    try {
+        const u = auth.currentUser;
+        const now = new Date();
+        await setDoc(doc(db, "audit_logs", `${now.getTime()}_${Math.random().toString(36).slice(2, 9)}`), {
+            uid: u?.uid || "anonymous",
+            email: u?.email || "",
+            name: u?.displayName || u?.email || "Unknown",
+            role: currentUserRole || "",
+            action, category, view: "login", details,
+            ts: now.toISOString(),
+            date: now.toISOString().slice(0, 10)
+        });
+    } catch (e) { /* audit_logs rules not deployed yet — never block auth */ }
+}
+
 // ---- Login screen elements ----
 const loginScreen = document.getElementById('login-screen');
 const appShell    = document.getElementById('app-shell');
@@ -152,6 +169,7 @@ signupForm?.addEventListener('submit', (e) => {
     }
     handleLogin(async () => {
         await createUserWithEmailAndPassword(auth, email, pin);
+        await audit("signed_up", `New staff account created: ${email}`, "auth");
         // Success: onAuthStateChanged takes over (first login -> onboarding form).
     }).finally(() => {
         if (submitBtn) {
@@ -162,7 +180,10 @@ signupForm?.addEventListener('submit', (e) => {
 });
 
 // Logout
-document.getElementById('logout-btn')?.addEventListener('click', () => signOut(auth));
+document.getElementById('logout-btn')?.addEventListener('click', async () => {
+    await audit("logout", "Signed out", "auth");
+    signOut(auth);
+});
 
 // =========================================================================
 // THE GATE: everything shows/hides from here.
@@ -219,6 +240,7 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     applyRoleVisibility(roleInfo.nav || ROLE_NAV[currentUserRole] || ROLE_NAV.frontdesk);
+    audit("login", `Signed in (${(user.providerData || [])[0]?.providerId || 'unknown'} provider) as ${currentUserRole}`, "auth");
 
     loginScreen.style.transition = 'opacity 0.5s ease';
     loginScreen.style.opacity = '0';
@@ -371,6 +393,7 @@ onboardingForm?.addEventListener('submit', async (e) => {
             lastLoginAt: serverTimestamp()
         });
         await updateProfile(pendingOnboardingUser, { displayName: fullName, photoURL: onboardingPhotoData || pendingOnboardingUser.photoURL || null });
+        await audit("completed_onboarding", `${fullName} \u00b7 ${position} \u2014 awaiting approval`, "auth");
         document.getElementById('onboarding-done')?.classList.remove('hidden');
         onboardingForm.classList.add('hidden');
     } catch (err) {

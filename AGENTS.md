@@ -155,3 +155,16 @@ Invariants:
   (secondary Firebase app, so the new account can sign in immediately);
   `firestore.rules`: `isManager()` helper, users create also allowed for
   manager. Deploy the updated rules in the Firebase console.
+- v1.6 (03 Dec 2026): audit trail — new `audit_logs` collection records every
+  staff action (sign-in/out, sign-up, onboarding, view opens, bookings,
+  check-in/out incl. early checkout, room reassign, folio opens, room status
+  changes, finance/audit exports, role & staff changes, profile/PIN updates,
+  migration) with uid, name, role, timestamp and date. Settings is now
+  organized into sections: Team & Access (staff table with per-worker "Logs"
+  button, add staff, custom roles), Activity Logs (staff picker, date-range
+  picker, PDF + Excel export), System & Data. Reservation-creating buttons
+  (Add Reservation / bot simulator) are hidden for finance and housekeeping
+  roles — only front desk & management can book. Clean rooms now use a
+  low-key icon button to report dirty. Tape chart and calendar both re-render
+  on room_status changes (shared sync). Deploy the updated rules (audit_logs
+  block) in the Firebase console.

@@ -765,60 +765,12 @@
                 <div class="view-header">
                     <div class="view-title">
                         <h2>Administrative &amp; API Configurations</h2>
-                        <p>Manage currency, language preferences, and Botpress Webhook connectors</p>
+                        <p>Team, roles and the full audit trail of every action &mdash; plus system and data tools</p>
                         <div class="view-title-accent"></div>
                     </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title flex items-center gap-2">
-                                <i class="ph ph-globe" style="color: var(--gold-400);" aria-hidden="true"></i>
-                                Localization &amp; Currency Preferences
-                            </h3>
-                        </div>
-                        <div class="card-body space-y-4">
-                            <div class="form-group">
-                                <label class="form-label">Primary Operating Currency</label>
-                                <input type="text" value="BWP — Botswana Pula" disabled class="form-input" aria-label="Primary operating currency">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Supported Bot Languages</label>
-                                <input type="text" value="English, Setswana" disabled class="form-input" aria-label="Supported bot languages">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Local Tourism Levy Rate</label>
-                                <input type="text" value="BWP 10.00 / night per guest" disabled class="form-input" aria-label="Tourism levy rate">
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title flex items-center gap-2">
-                                <i class="ph ph-plug" style="color: var(--emerald);" aria-hidden="true"></i>
-                                Botpress WhatsApp Webhook Bridge
-                            </h3>
-                        </div>
-                        <div class="card-body space-y-4">
-                            <div class="form-group">
-                                <label class="form-label">Active Firestore Project ID</label>
-                                <input type="text" value="kgosi-sands-dashboard" disabled class="form-input font-mono text-xs" style="color: var(--emerald);" aria-label="Firestore project ID">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Direct REST Endpoint</label>
-                                <input type="text" value="https://firestore.googleapis.com/v1/projects/kgosi-sands-dashboard/..." disabled class="form-input font-mono text-xs" style="color: var(--text-muted);" aria-label="Firestore REST endpoint">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Integration Status</label>
-                                <div>
-                                    <span class="chip chip-emerald text-[11px] py-2 px-3">
-                                        <span class="live-dot" style="width:7px;height:7px;" aria-hidden="true"></span>
-                                        200 OK — Ready for Production Calls
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <div class="md:col-span-2 settings-section-label"><i class="ph ph-users-three" aria-hidden="true"></i> Team &amp; Access</div>
                     <div class="card md:col-span-2" id="team-roles-card">
                         <div class="card-header">
                             <h3 class="card-title flex items-center gap-2">
@@ -835,6 +787,7 @@
                                             <th class="text-left">Position</th>
                                             <th class="text-left">Role</th>
                                             <th class="text-left">Status</th>
+                                            <th class="text-left">Activity</th>
                                         </tr>
                                     </thead>
                                     <tbody id="staff-table-body"></tbody>
@@ -907,6 +860,103 @@
                                 <button type="button" id="create-role-btn" class="btn-primary text-[11.5px]">
                                     <i class="ph ph-plus" aria-hidden="true"></i> Create Role
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 settings-section-label"><i class="ph ph-list-magnifying-glass" aria-hidden="true"></i> Activity Logs &mdash; who did what, when</div>
+                    <div class="card md:col-span-2" id="audit-log-card">
+                        <div class="card-header flex items-center justify-between flex-wrap gap-2">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-list-magnifying-glass" style="color: var(--gold-400);" aria-hidden="true"></i>
+                                Activity Logs <span class="chip chip-gold text-[9px]">Audit trail</span>
+                            </h3>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <button type="button" id="log-download-pdf" class="btn-secondary text-[11px]"><i class="ph ph-file-pdf" aria-hidden="true"></i> Download PDF</button>
+                                <button type="button" id="log-download-excel" class="btn-secondary text-[11px]"><i class="ph ph-file-xls" aria-hidden="true"></i> Download Excel</button>
+                            </div>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                                <div class="form-group mb-0">
+                                    <label class="form-label" for="log-user">Staff member</label>
+                                    <select id="log-user" class="form-select" aria-label="Filter logs by staff member"><option value="all">All staff</option></select>
+                                </div>
+                                <div class="form-group mb-0">
+                                    <label class="form-label" for="log-from">From date</label>
+                                    <input type="date" id="log-from" class="form-input" aria-label="Logs from date">
+                                </div>
+                                <div class="form-group mb-0">
+                                    <label class="form-label" for="log-to">To date</label>
+                                    <input type="date" id="log-to" class="form-input" aria-label="Logs to date">
+                                </div>
+                                <div class="flex gap-2">
+                                    <button type="button" id="log-apply-btn" class="btn-primary text-[11px] flex-1 justify-center"><i class="ph ph-funnel" aria-hidden="true"></i> Apply</button>
+                                    <button type="button" id="log-reset-btn" class="btn-secondary text-[11px]" aria-label="Reset log filters" title="Reset filters"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i></button>
+                                </div>
+                            </div>
+                            <div class="table-scroll" style="max-height: 340px;">
+                                <table class="data-table w-full">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-left">When</th>
+                                            <th class="text-left">Staff</th>
+                                            <th class="text-left">Action</th>
+                                            <th class="text-left">Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="audit-log-body"></tbody>
+                                </table>
+                            </div>
+                            <p class="text-[10.5px]" style="color: var(--text-muted);">Every sign-in, booking, check-in/out, room status change, export and settings action is recorded here with the exact date and time. Pick a staff member above (or the Logs button in Team &amp; Roles) to see exactly who did what.</p>
+                        </div>
+                    </div>
+                    <div class="md:col-span-2 settings-section-label"><i class="ph ph-gear-six" aria-hidden="true"></i> System &amp; Data</div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-globe" style="color: var(--gold-400);" aria-hidden="true"></i>
+                                Localization &amp; Currency Preferences
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">Primary Operating Currency</label>
+                                <input type="text" value="BWP — Botswana Pula" disabled class="form-input" aria-label="Primary operating currency">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Supported Bot Languages</label>
+                                <input type="text" value="English, Setswana" disabled class="form-input" aria-label="Supported bot languages">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Local Tourism Levy Rate</label>
+                                <input type="text" value="BWP 10.00 / night per guest" disabled class="form-input" aria-label="Tourism levy rate">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title flex items-center gap-2">
+                                <i class="ph ph-plug" style="color: var(--emerald);" aria-hidden="true"></i>
+                                Botpress WhatsApp Webhook Bridge
+                            </h3>
+                        </div>
+                        <div class="card-body space-y-4">
+                            <div class="form-group">
+                                <label class="form-label">Active Firestore Project ID</label>
+                                <input type="text" value="kgosi-sands-dashboard" disabled class="form-input font-mono text-xs" style="color: var(--emerald);" aria-label="Firestore project ID">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Direct REST Endpoint</label>
+                                <input type="text" value="https://firestore.googleapis.com/v1/projects/kgosi-sands-dashboard/..." disabled class="form-input font-mono text-xs" style="color: var(--text-muted);" aria-label="Firestore REST endpoint">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Integration Status</label>
+                                <div>
+                                    <span class="chip chip-emerald text-[11px] py-2 px-3">
+                                        <span class="live-dot" style="width:7px;height:7px;" aria-hidden="true"></span>
+                                        200 OK — Ready for Production Calls
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </div>
